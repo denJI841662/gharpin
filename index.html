@@ -307,12 +307,29 @@
           <div style="display:flex; gap:5px; flex-wrap:wrap;">
             <button type="button" class="btn btn-outline btn-sm" id="btnGridRefresh" title="Scan visible area">↻ Scan</button>
             <button type="button" class="btn btn-outline btn-sm" id="btnGridAddMode" title="Tap any roof to add a numbered block">+ Roof</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnGridUndo" title="Undo last added roof">↩ Undo</button>
             <label class="btn btn-ghost btn-sm" style="cursor:pointer;" title="Import Google Open Buildings / Panchayat GeoJSON">
               📂 Load
               <input type="file" id="gridImportGeoInput" accept=".geojson,.json,application/json,application/geo+json" class="hidden" />
             </label>
             <button type="button" class="btn btn-ghost btn-sm" id="btnGridExportGeo" title="Export GeoJSON for Municipal GIS">⬇ GIS</button>
           </div>
+        </div>
+
+        <div class="grid-street-bar">
+          <input
+            type="text"
+            id="gridStreetNameInput"
+            class="grid-street-input"
+            placeholder="🛣️ Street name (e.g. Temple Road, MG Lane)..."
+            maxlength="80"
+          />
+          <button type="button" class="btn btn-ghost btn-sm" id="btnGridClearManual" title="Remove all tapped roof boxes" style="color:var(--accent);">Clear</button>
+        </div>
+
+        <div id="gridTapHintBar" class="grid-undo-bar hidden">
+          <span>Tap each house once (duplicate taps are blocked!)</span>
+          <button type="button" class="btn btn-outline btn-sm" id="btnGridDoneTapping" style="min-height:28px;padding:2px 10px;">Done ✓</button>
         </div>
 
         <div class="grid-controls-bar">
@@ -351,11 +368,20 @@
             <div style="min-width:0;">
               <span class="grid-sheet-num" id="gridSheetNum">#102</span>
               <h3 class="grid-sheet-title" id="gridSheetTitle">House Block</h3>
+              <div class="grid-sheet-sub" id="gridSheetStreet" style="color:#93c5fd;font-weight:700;"></div>
               <div class="grid-sheet-sub" id="gridSheetPlus">—</div>
               <div class="grid-sheet-sub" id="gridSheetPin" style="font-family:var(--font-mono);color:#5eead4;">—</div>
             </div>
             <button type="button" class="lang-close-btn" id="btnCloseGridSheet" aria-label="Close">✕</button>
           </div>
+
+          <div class="grid-edit-num-row">
+            <label for="gridCustomNumInput" style="font-size:0.78rem;color:#cbd5e1;font-weight:700;">Custom #:</label>
+            <input type="text" id="gridCustomNumInput" class="grid-edit-num-input" placeholder="e.g. 14A" maxlength="14" />
+            <button type="button" class="btn btn-teal btn-sm" id="btnGridSaveCustomNum">Save #</button>
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="btnGridDeleteBlock" style="color:#fca5a5;">🗑 Remove</button>
+          </div>
+
           <div class="grid-sheet-sub" id="gridSheetArea" style="margin-bottom:12px;">—</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn btn-primary btn-sm" style="flex:1;" id="btnGridTagSelected">🏷️ Name &amp; Register</button>
