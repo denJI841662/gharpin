@@ -327,14 +327,15 @@
           <button type="button" class="btn btn-ghost btn-sm" id="btnGridClearManual" title="Remove all tapped roof boxes" style="color:var(--accent);">Clear</button>
         </div>
 
-        <div id="gridTapHintBar" class="grid-undo-bar hidden">
-          <span>Tap each house once (duplicate taps are blocked!)</span>
-          <button type="button" class="btn btn-outline btn-sm" id="btnGridDoneTapping" style="min-height:28px;padding:2px 10px;">Done ✓</button>
+        <div id="gridTapHintBar" class="grid-undo-bar hidden" style="flex-wrap:nowrap;">
+          <span style="flex:1;min-width:0;">Tap houses in order (1, 2, 3…) — no duplicates!</span>
+          <button type="button" class="btn btn-outline btn-sm" id="btnGridDoneTapping" style="min-height:28px;padding:2px 10px;flex-shrink:0;">Done ✓</button>
         </div>
 
         <div class="grid-controls-bar">
           <div class="grid-mode-pills" role="group" aria-label="Label mode">
-            <button type="button" class="grid-pill-btn active" data-grid-label="number">102, 104</button>
+            <button type="button" class="grid-pill-btn active" data-grid-label="seq">1, 2, 3</button>
+            <button type="button" class="grid-pill-btn" data-grid-label="number">Even/Odd</button>
             <button type="button" class="grid-pill-btn" data-grid-label="digipin">DIGIPIN</button>
             <button type="button" class="grid-pill-btn" data-grid-label="name">Name</button>
           </div>
