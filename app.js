@@ -69,10 +69,14 @@
   let currentLookupResult = null;
 
   // Neighborhood Dark-Navy Street-Number Grid State
+  const GRID_CUSTOM_KEY = 'gharpin_grid_manual_blocks_v1';
   let gridMap = null;
   let gridLayerGroup = null;
+  let gridBaseLayers = null;
   let gridBuildings = [];
+  let gridCustomBlocks = [];
   let gridLabelMode = 'number'; // 'number' | 'digipin' | 'name'
+  let gridAddMode = false;
   let gridSelectedId = null;
   let gridSelectedHouse = null;
   let gridRegistryByPin = new Map();
@@ -1532,16 +1536,149 @@
   }
 
   // ==================== NEIGHBORHOOD DARK-NAVY STREET-NUMBER GRID ====================
+  const TILE_GOOGLE_ROADS = 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
+
+  function loadCustomGridBlocks() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(GRID_CUSTOM_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
+
+  function saveCustomGridBlocks(arr) {
+    try { localStorage.setItem(GRID_CUSTOM_KEY, JSON.stringify(arr)); } catch { /* ignore */ }
+  }
+
+  function makeBoxPolygon(lat, lon, halfM = 5.5) {
+    const dLat = halfM / 111320;
+    const dLon = halfM / (111320 * Math.cos((lat * Math.PI) / 180));
+    return [
+      [lat - dLat, lon - dLon],
+      [lat - dLat, lon + dLon],
+      [lat + dLat, lon + dLon],
+      [lat + dLat, lon - dLon]
+    ];
+  }
+
   function initGridMap() {
     if (gridMap || typeof L === 'undefined') return;
-    gridMap = L.map('gridMap', { zoomControl: true, maxZoom: 21 }).setView([state.lat, state.lon], 18);
-    L.tileLayer(TILE_STREET_OSM, {
+    gridCustomBlocks = loadCustomGridBlocks();
+    gridMap = L.map('gridMap', { zoomControl: true, maxZoom: 21 }).setView([state.lat, state.lon], 19);
+
+    // 3 rich backgrounds inside Grid: Google Dark Roads (default!), Google Satellite, and OSM Dark
+    const gdark = L.tileLayer(TILE_GOOGLE_ROADS, {
+      attribution: ATTR_GOOGLE,
+      subdomains: ['0', '1', '2', '3'],
+      maxNativeZoom: 20,
+      maxZoom: 21,
+      className: 'grid-dark-tiles'
+    });
+    const gsat = L.tileLayer(TILE_GOOGLE_HYBRID, {
+      attribution: ATTR_GOOGLE,
+      subdomains: ['0', '1', '2', '3'],
+      maxNativeZoom: 20,
+      maxZoom: 21
+    });
+    const osmdark = L.tileLayer(TILE_STREET_OSM, {
       attribution: ATTR_STREET,
       maxNativeZoom: 19,
       maxZoom: 21,
       className: 'grid-dark-tiles'
-    }).addTo(gridMap);
+    });
+
+    gridBaseLayers = { gdark, gsat, osmdark };
+    gdark.addTo(gridMap);
     gridLayerGroup = L.layerGroup().addTo(gridMap);
+
+    // Tap anywhere when "+ Roof" mode is ON to drop a shaded blue numbered house block!
+    gridMap.on('click', (e) => {
+      if (!gridAddMode) return;
+      const lat = Number(e.latlng.lat.toFixed(6));
+      const lon = Number(e.latlng.lng.toFixed(6));
+      const coords = makeBoxPolygon(lat, lon, 5.5);
+      const block = {
+        id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: '',
+        buildingType: 'house',
+        coords,
+        areaSqM: 121,
+        areaSqFt: 1302,
+        center: [lat, lon],
+        isManual: true
+      };
+      gridCustomBlocks.push(block);
+      saveCustomGridBlocks(gridCustomBlocks);
+      gridBuildings = [...gridBuildings.filter((b) => !b.isManual), ...gridCustomBlocks];
+      renderNeighborhoodGrid();
+      const status = $('gridStatusText');
+      if (status) status.textContent = `Added house block! ${gridBuildings.length} blocks numbered on map.`;
+    });
+  }
+
+  function switchGridBaseLayer(mode) {
+    if (!gridMap || !gridBaseLayers) return;
+    Object.values(gridBaseLayers).forEach((layer) => {
+      if (gridMap.hasLayer(layer)) gridMap.removeLayer(layer);
+    });
+    if (gridBaseLayers[mode]) gridBaseLayers[mode].addTo(gridMap);
+    document.querySelectorAll('[data-grid-base]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.gridBase === mode);
+    });
+  }
+
+  function handleGridGeoJsonImport(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = JSON.parse(e.target.result);
+        const features = Array.isArray(data.features) ? data.features : [];
+        const imported = [];
+        for (let i = 0; i < features.length && imported.length < 400; i++) {
+          const f = features[i];
+          if (!f || !f.geometry) continue;
+          let ring = null;
+          if (f.geometry.type === 'Polygon' && Array.isArray(f.geometry.coordinates[0])) {
+            ring = f.geometry.coordinates[0];
+          } else if (f.geometry.type === 'MultiPolygon' && f.geometry.coordinates[0] && f.geometry.coordinates[0][0]) {
+            ring = f.geometry.coordinates[0][0];
+          }
+          if (!ring || ring.length < 3) continue;
+          const coords = ring.map(([lon, lat]) => [lat, lon]);
+          const areaSqM = window.IndiaMapData ? Math.round(window.IndiaMapData.polygonAreaSqMeters(coords)) : 0;
+          const cLat = coords.reduce((s, p) => s + p[0], 0) / coords.length;
+          const cLon = coords.reduce((s, p) => s + p[1], 0) / coords.length;
+          if (!DigiPinEngine.isWithinBounds(cLat, cLon)) continue;
+          const props = f.properties || {};
+          imported.push({
+            id: `geo_${Date.now()}_${i}`,
+            name: props.house_name || props.name || '',
+            buildingType: 'house',
+            coords,
+            areaSqM,
+            areaSqFt: Math.round(areaSqM * 10.7639),
+            center: [cLat, cLon],
+            isImported: true
+          });
+        }
+        if (!imported.length) {
+          showToast('No building polygons found inside India in that GeoJSON file.');
+          return;
+        }
+        initGridMap();
+        gridBuildings = imported;
+        renderNeighborhoodGrid();
+        gridMap.setView(imported[0].center, 18);
+        const status = $('gridStatusText');
+        if (status) status.textContent = `Imported ${imported.length} real building polygons & auto-numbered!`;
+        showToast(`Loaded ${imported.length} building polygons!`);
+      } catch {
+        showToast('Could not read GeoJSON file — select a valid .geojson file.');
+      }
+      event.target.value = '';
+    };
+    reader.readAsText(file);
   }
 
   /**
@@ -1613,7 +1750,8 @@
 
       const { nearby } = await window.IndiaMapData.fetchHouseFootprints(center.lat, center.lng, 160);
       const startNum = $('gridStartNum') ? Number($('gridStartNum').value) : 100;
-      gridBuildings = assignSequentialStreetNumbers(nearby, startNum);
+      const merged = [...nearby, ...gridCustomBlocks];
+      gridBuildings = assignSequentialStreetNumbers(merged, startNum);
 
       // Enrich matching buildings with live Public Directory names (parallel fast lookup on first 15)
       if (window.GharPinRegistry && window.GharPinRegistry.isCloudConfigured() && gridBuildings.length) {
@@ -1630,13 +1768,13 @@
       renderNeighborhoodGrid();
       if (status) {
         status.textContent = gridBuildings.length
-          ? `${gridBuildings.length} house blocks mapped & numbered · tap any roof!`
-          : 'No traced buildings here yet — pan to a town/neighborhood or zoom out & tap Scan Area.';
+          ? `${gridBuildings.length} house blocks numbered · tap any roof!`
+          : 'Tap "+ Roof" to click houses on Google Dark Roads, or "📂 Load" a GeoJSON file.';
       }
     } catch {
-      if (status) status.textContent = 'Could not load map blocks right now — check internet and tap Scan Area.';
+      if (status) status.textContent = 'Could not scan OSM — tap "+ Roof" to number houses directly on Google maps.';
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '↻ Scan Area'; }
+      if (btn) { btn.disabled = false; btn.textContent = '↻ Scan'; }
     }
   }
 
@@ -2436,6 +2574,20 @@
     // Neighborhood Street-Number Grid controls
     $('btnGridRefresh').addEventListener('click', scanNeighborhoodGrid);
     $('btnGridExportGeo').addEventListener('click', exportGridGeoJson);
+    $('gridImportGeoInput').addEventListener('change', handleGridGeoJsonImport);
+    $('btnGridAddMode').addEventListener('click', () => {
+      gridAddMode = !gridAddMode;
+      const btn = $('btnGridAddMode');
+      btn.classList.toggle('active', gridAddMode);
+      btn.style.background = gridAddMode ? 'var(--teal)' : '';
+      btn.style.color = gridAddMode ? '#fff' : '';
+      btn.textContent = gridAddMode ? '✓ Tapping Roofs' : '+ Roof';
+      if (gridMap) gridMap.getContainer().style.cursor = gridAddMode ? 'crosshair' : '';
+      if (gridAddMode) showToast('Tap any house on the map to add a numbered blue block!');
+    });
+    document.querySelectorAll('[data-grid-base]').forEach((btn) => {
+      btn.addEventListener('click', () => switchGridBaseLayer(btn.dataset.gridBase));
+    });
     $('btnGridGps').addEventListener('click', () => {
       initGridMap();
       if (gridMap) {
