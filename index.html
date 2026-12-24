@@ -3,15 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GharPin — Official DIGIPIN &amp; House Name Address Platform</title>
-  <meta name="description" content="Give any house in India an exact, government-standard DIGIPIN digital address number with your custom House Name, QR code, and printable gate nameplate." />
+  <title>GharPin — Simple House Code for India</title>
 
-  <!-- Fonts (with clean system fallbacks offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
 
-  <!-- Locally bundled Leaflet Maps & QR Code Generator (fast, zero CDN failure) -->
+  <!-- Offline bundled Leaflet & QR -->
   <link rel="stylesheet" href="vendor/leaflet.css" />
   <script src="vendor/leaflet.js"></script>
   <script src="vendor/qrcode.min.js"></script>
@@ -19,478 +17,346 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Header -->
-  <header class="site-header">
+  <!-- Clean Simple Header -->
+  <header class="site-header no-print">
     <div class="tricolor-bar" aria-hidden="true"></div>
     <div class="header-inner">
       <div class="brand-row">
-        <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="GharPin Home">
-          <div class="brand-mark" aria-hidden="true">🏠</div>
-          <div class="brand-text">
-            <span class="brand-name">GharPin</span>
-            <span class="brand-sub" id="brandSub">Official DIGIPIN + House Name</span>
+        <div class="brand" id="brandHome" role="button" tabindex="0">
+          <div class="brand-mark">🏠</div>
+          <div>
+            <div class="brand-name">GharPin</div>
+            <div class="brand-sub" id="brandSub">Official DIGIPIN + House Name</div>
           </div>
         </div>
-        <button type="button" class="lang-btn" id="btnOpenLang" aria-label="Change language">
+        <button type="button" class="lang-btn" id="btnOpenLang">
           🌐 <span id="langBtnLabel">English</span> ▾
         </button>
       </div>
 
-      <div class="header-actions">
-        <nav class="main-nav" aria-label="Primary navigation">
-          <button class="nav-btn active" data-tab="tag" id="navTag">📍 Tag House</button>
-          <button class="nav-btn" data-tab="find" id="navFind">🔎 Find House</button>
-          <button class="nav-btn" data-tab="saved" id="navSaved">
-            💾 Saved <span class="nav-badge" id="savedCountBadge">0</span>
-          </button>
-        </nav>
-      </div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-btn active" data-tab="tag" id="navTag">📍 Tag</button>
+        <button class="nav-btn" data-tab="find" id="navFind">🔎 Find</button>
+        <button class="nav-btn" data-tab="saved" id="navSaved">
+          💾 Saved <span class="nav-badge" id="savedCountBadge">0</span>
+        </button>
+      </nav>
     </div>
   </header>
 
   <main class="container">
-    <!-- Hero -->
-    <section class="hero no-print">
-      <div class="hero-copy">
-        <h1 id="heroTitle">Give every house in India an exact digital address.</h1>
-        <p id="heroDesc">
-          No more confusing landmark directions. In 3 easy steps, generate your house’s unique
-          <strong>official 10-character DIGIPIN</strong> (4 m × 4 m accuracy), add your
-          <strong>House Name</strong>, and share a scannable QR card or printable gate nameplate.
-        </p>
-      </div>
-      <div class="official-pill" title="Uses the open-source INDIAPOST-gov/digipin grid algorithm">
-        <span>✅</span> <span id="officialPillText">India Post DIGIPIN Standard</span>
-      </div>
-    </section>
-
     <!-- Incoming Shared House Banner -->
     <div id="sharedBanner" class="shared-banner hidden no-print">
       <div>
-        <strong id="sharedBannerTitle">Someone shared their house location with you!</strong>
-        <div style="font-size: 0.88rem; opacity: 0.9;" id="sharedBannerSub"></div>
+        <strong id="sharedBannerTitle">Shared House</strong>
+        <div style="font-size:0.84rem; opacity:0.88;" id="sharedBannerSub"></div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <a id="sharedNavBtn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm">🧭 Navigate on Google Maps</a>
-        <button id="sharedSaveBtn" class="btn btn-outline btn-sm" style="background:#fff;">💾 Save House</button>
-        <button id="sharedDismissBtn" class="btn btn-ghost btn-sm" style="color:#fff;">Tag Another</button>
+        <a id="sharedNavBtn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm">🧭 Go</a>
+        <button id="sharedSaveBtn" class="btn btn-outline btn-sm">💾 Save</button>
+        <button id="sharedDismissBtn" class="btn btn-ghost btn-sm" style="color:#fff;">New</button>
       </div>
     </div>
 
-    <!-- ========================= TAB 1: TAG MY HOUSE ========================= -->
+    <!-- ========================= TAB 1: TAG HOUSE ========================= -->
     <section id="tab-tag">
-      <!-- 3-Step Indicator -->
-      <div class="stepper no-print" role="tablist" aria-label="House tagging steps">
-        <button class="step-item active" data-step="1" id="stepper1">
-          <div class="step-num">1</div>
-          <div class="step-meta">
-            <span class="step-label" id="stepLabel1">Step 1</span>
-            <span class="step-title" id="stepTitle1">Pin Your House</span>
+      <!-- STEP 1: TAP YOUR HOUSE (CALM & SUPER EASY) -->
+      <div id="step-1">
+        <div class="simple-search-row">
+          <div class="search-input-wrap">
+            <input
+              type="text"
+              id="placeSearchInput"
+              class="input"
+              placeholder="Search town, village, or PIN..."
+              autocomplete="off"
+              style="border-radius:999px; padding-left:16px;"
+            />
+            <div id="searchResults" class="search-results hidden"></div>
           </div>
-        </button>
-        <button class="step-item" data-step="2" id="stepper2">
-          <div class="step-num">2</div>
-          <div class="step-meta">
-            <span class="step-label" id="stepLabel2">Step 2</span>
-            <span class="step-title" id="stepTitle2">Add House Name</span>
-          </div>
-        </button>
-        <button class="step-item" data-step="3" id="stepper3">
-          <div class="step-num">3</div>
-          <div class="step-meta">
-            <span class="step-label" id="stepLabel3">Step 3</span>
-            <span class="step-title" id="stepTitle3">Share &amp; Print Card</span>
-          </div>
-        </button>
-      </div>
-
-      <!-- STEP 1: LOCATION PICKER -->
-      <div class="panel" id="step-1">
-        <div class="panel-header">
-          <h2 id="s1Heading">Step 1 — Point to your house or main gate</h2>
-          <p id="s1Desc">
-            Press the red button to use your phone’s GPS, or search your town/area, then drag the pin directly onto your rooftop or front gate on the satellite map.
-          </p>
-        </div>
-
-        <div class="location-toolbar">
-          <button class="btn btn-primary" id="btnUseGps">
-            📡 Use My Current Location
-          </button>
-
-          <div class="search-box">
-            <div class="search-input-wrap">
-              <input
-                type="text"
-                id="placeSearchInput"
-                class="input"
-                placeholder="Search area, village, PIN code, Google Maps link, or DIGIPIN..."
-                autocomplete="off"
-              />
-              <div id="searchResults" class="search-results hidden"></div>
-            </div>
-            <button class="btn btn-navy" id="btnSearchPlace">Search</button>
-          </div>
+          <button class="btn btn-navy btn-sm" id="btnSearchPlace" style="min-height:48px; padding:0 18px;">Go</button>
         </div>
 
         <div id="step1Status" class="status-banner status-info">
-          <span>💡</span>
-          <span id="s1HintText">Switch to Satellite view to see your roof clearly, then tap anywhere or drag the red pin right onto your gate.</span>
+          <span>👆</span>
+          <span id="s1HintText">Tap your house roof on the map below.</span>
         </div>
 
         <div class="map-wrapper">
-          <div class="map-overlay-top">
-            <div class="layer-toggle" role="group" aria-label="Map layer">
-              <button class="layer-btn active" data-layer="hybrid" id="layerHybridBtn">Hybrid</button>
-              <button class="layer-btn" data-layer="street" id="layerStreetBtn">Street</button>
-              <button class="layer-btn" data-layer="satellite" id="layerSatBtn">Satellite</button>
-              <button class="layer-btn" data-layer="topo" id="layerTopoBtn">Topo</button>
-            </div>
-            <button type="button" class="map-tool-btn" id="btnToggleLandmarks">🏪 Nearby Landmarks</button>
-            <button type="button" class="map-tool-btn" id="btnDrawRoof">✏️ Outline Roof</button>
+          <div class="map-float-tr">
+            <button type="button" class="pill-toggle active" data-layer="hybrid" id="layerHybridBtn">Satellite</button>
+            <button type="button" class="pill-toggle" data-layer="street" id="layerStreetBtn">Map</button>
           </div>
           <div id="pickerMap" class="map-canvas"></div>
-          <div id="roofDrawBar" class="hidden" style="background:#0e7490;color:#fff;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.78rem;font-weight:700;">
-            <span id="roofDrawHint">Tap 3+ corners of your house roof on the map</span>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="btn btn-outline btn-sm" id="btnRoofUndo" style="min-height:30px;padding:3px 9px;">Undo</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btnRoofClear" style="min-height:30px;padding:3px 9px;">Clear</button>
-              <button type="button" class="btn btn-primary btn-sm" id="btnRoofDone" style="min-height:30px;padding:3px 10px;">Done ✓</button>
+          <div class="map-float-br">
+            <button type="button" class="fab-gps" id="btnUseGps">📡 Find Me</button>
+          </div>
+        </div>
+
+        <div id="roofDrawBar" class="hidden" style="background:#0d9488;color:#fff;padding:8px 12px;border-radius:14px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.82rem;font-weight:700;">
+          <span id="roofDrawHint">Tap the corners of your house roof</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" id="btnRoofUndo" style="min-height:32px;">Undo</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnRoofClear" style="min-height:32px;">Clear</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnRoofDone" style="min-height:32px;">Done ✓</button>
+          </div>
+        </div>
+
+        <!-- Calm Google-Style House Code Hero Card -->
+        <div class="code-hero-card">
+          <div class="code-hero-label">This house’s official address code is</div>
+          <div class="code-hero-plus" id="livePlusCode">—</div>
+          <div>
+            <span class="code-hero-sub" id="liveDigiPin">DIGIPIN: —</span>
+          </div>
+          <div class="code-hero-meta" id="liveAddressMeta">Finding place &amp; town…</div>
+          <div class="code-hero-meta" id="liveFootprintMeta" style="margin-top:2px;"></div>
+
+          <div style="margin-top:16px;">
+            <button class="btn btn-primary btn-block" id="btnToStep2">
+              Name &amp; Save My House →
+            </button>
+          </div>
+
+          <div style="margin-top:8px;">
+            <button type="button" class="soft-toggle-btn" id="btnToggleMapTools">⚙️ More map options ▾</button>
+          </div>
+
+          <div id="mapToolsDrawer" class="extras-box hidden">
+            <div class="layer-row-mini">
+              <button class="layer-btn active" data-layer="hybrid">Hybrid</button>
+              <button class="layer-btn" data-layer="street">Street</button>
+              <button class="layer-btn" data-layer="satellite" id="layerSatBtn">Clean Sat</button>
+              <button class="layer-btn" data-layer="topo" id="layerTopoBtn">Terrain</button>
             </div>
-          </div>
-          <div class="map-tip-bar" id="mapTip">Tap map or drag pin onto your gate (~4 m accuracy)</div>
-        </div>
-
-        <div class="quick-examples">
-          <span id="tryExampleLabel">Try an example:</span>
-          <button class="chip-btn" data-lat="28.622788" data-lon="77.213033" data-label="Dak Bhawan, New Delhi" data-pin="110001">Dak Bhawan (Delhi)</button>
-          <button class="chip-btn" data-lat="18.922000" data-lon="72.834654" data-label="Gateway of India, Mumbai" data-pin="400001">Mumbai</button>
-          <button class="chip-btn" data-lat="12.971599" data-lon="77.594566" data-label="MG Road, Bengaluru" data-pin="560001">Bengaluru</button>
-          <button class="chip-btn" data-lat="17.361564" data-lon="78.474665" data-label="Charminar, Hyderabad" data-pin="500002">Hyderabad</button>
-          <button class="chip-btn" data-lat="9.931233" data-lon="76.267304" data-label="Ernakulam, Kochi" data-pin="682011">Kochi</button>
-        </div>
-
-        <div class="live-pin-bar">
-          <div class="live-pin-info">
-            <span class="live-pin-label" id="livePinLabel">Official DIGIPIN (Generated Live on Your Device)</span>
-            <span class="live-pin-code" id="liveDigiPin">—</span>
-            <span class="live-address-meta" id="liveAddressMeta">📍 Detecting place &amp; nearby city…</span>
-            <span class="live-pin-meta" id="liveFootprintMeta">🏡 Checking house shape &amp; size…</span>
-            <span class="live-pin-meta" id="liveCoordsMeta">Coordinates: —</span>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn btn-outline btn-sm" id="btnCopyLivePin" style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.3);">📋 Copy Number</button>
-            <button class="btn btn-primary btn-lg" id="btnToStep2">Next: Add House Name →</button>
+            <div class="layer-row-mini">
+              <button type="button" class="map-tool-btn" id="btnToggleLandmarks">🏪 Landmarks</button>
+              <button type="button" class="map-tool-btn" id="btnDrawRoof">✏️ Outline Roof</button>
+              <button type="button" class="map-tool-btn" id="btnCopyLivePin">📋 Copy Code</button>
+            </div>
+            <div id="liveCoordsMeta" style="font-size:0.72rem; color:var(--light); font-family:var(--font-mono);"></div>
           </div>
         </div>
       </div>
 
-      <!-- STEP 2: ADD HOUSE NAME & DETAILS -->
-      <div class="panel hidden" id="step-2">
-        <div class="panel-header">
-          <h2 id="s2Heading">Step 2 — Add your House Name &amp; simple details</h2>
-          <p id="s2Desc">
-            Give your house a clear name so family, guests, couriers, and emergency services recognize it right away.
-          </p>
+      <!-- STEP 2: JUST TYPE YOUR HOUSE NAME! -->
+      <div class="card hidden" id="step-2">
+        <div style="text-align:center; margin-bottom:14px;">
+          <div style="font-size:2.4rem; margin-bottom:4px;">🏡</div>
+          <h2 id="s2Heading" style="margin:0 0 4px; font-size:1.35rem; color:var(--navy);">What is your house called?</h2>
+          <p id="s2Desc" style="margin:0; font-size:0.88rem; color:var(--muted);">Type your house name and tap Save. Place &amp; city are filled automatically!</p>
+          <div style="margin-top:10px;">
+            <span class="code-hero-sub" id="previewPin">—</span>
+          </div>
         </div>
 
         <div id="houseLockBanner" class="status-banner status-warn hidden">
           <span>🔒</span>
-          <span id="houseLockText"><strong>House Number Permanently Locked:</strong> You can update the House Name or notes below, but the official DIGIPIN number and location can never be changed.</span>
+          <span>House number is permanently locked. You can rename the house below.</span>
         </div>
 
-        <div class="step2-layout">
-          <form id="houseDetailsForm" class="form-grid" novalidate>
-            <div class="field span-2">
-              <label for="inputHouseName">
-                <span id="lblHouseNameText">House Name</span> <span class="req-tag" id="reqBadge">Required</span>
-              </label>
-              <input
-                type="text"
-                id="inputHouseName"
-                class="input input-house-name"
-                placeholder="e.g. Shanti Niwas, Lakshmi Villa, Khan Manzil"
-                maxlength="60"
-                required
-              />
-              <span class="field-hint">This appears in large letters on your digital card and printable gate nameplate.</span>
-            </div>
+        <form id="houseDetailsForm" novalidate>
+          <div class="field" style="margin-bottom:14px;">
+            <input
+              type="text"
+              id="inputHouseName"
+              class="input input-big-name"
+              placeholder="e.g. Shanti Niwas, Rose Villa"
+              maxlength="60"
+              required
+            />
+          </div>
 
-            <div class="field">
-              <label for="inputDoorNo"><span id="lblDoorNoText">House / Plot / Flat No.</span> <span class="opt-tag">(Optional)</span></label>
-              <input type="text" id="inputDoorNo" class="input" placeholder="e.g. Plot 14 / Flat 2B" maxlength="40" />
-            </div>
+          <div id="step2Error" class="status-banner status-error hidden"></div>
 
-            <div class="field">
-              <label for="inputFamilyName"><span id="lblFamilyText">Family / Owner Name</span> <span class="opt-tag">(Optional)</span></label>
-              <input type="text" id="inputFamilyName" class="input" placeholder="e.g. Sharma Family" maxlength="50" />
-            </div>
+          <button type="button" class="btn btn-primary btn-block" id="btnToStep3">
+            Save My House ✓
+          </button>
 
-            <div class="field span-2">
-              <label for="inputStreet"><span id="lblStreetText">Street / Colony / Village &amp; Landmark</span> <span class="opt-tag">(Optional)</span></label>
-              <input type="text" id="inputStreet" class="input" placeholder="e.g. Green Park Lane, near Hanuman Temple" maxlength="120" />
-            </div>
+          <div style="text-align:center; margin-top:8px;">
+            <button type="button" class="soft-toggle-btn" id="btnToggleExtras">+ Add extra details (optional) ▾</button>
+          </div>
 
-            <div class="field">
-              <label for="inputCity"><span id="lblCityText">City / Town / District</span> <span class="opt-tag">(Optional)</span></label>
-              <input type="text" id="inputCity" class="input" placeholder="e.g. Jaipur, Rajasthan" maxlength="60" />
-            </div>
-
-            <div class="field">
-              <label for="inputPincode"><span id="lblPincodeText">6-Digit Postal PIN Code</span> <span class="opt-tag">(Optional)</span></label>
-              <input
-                type="text"
-                id="inputPincode"
-                class="input"
-                placeholder="e.g. 302001"
-                inputmode="numeric"
-                maxlength="6"
-              />
-            </div>
-
-            <div class="field span-2">
-              <label for="inputNote"><span id="lblNoteText">Delivery / Gate Note</span> <span class="opt-tag">(Optional)</span></label>
-              <textarea id="inputNote" class="textarea" placeholder="e.g. Dark blue iron gate, ring left bell twice, small lane opposite bakery." maxlength="180"></textarea>
-            </div>
-
-            <div class="field span-2">
-              <label for="inputPhoto"><span id="lblPhotoText">Gate / House Photo</span> <span class="opt-tag">(Optional)</span></label>
-              <div class="photo-upload-box">
-                <img id="photoPreviewImg" class="photo-thumb hidden" alt="Uploaded house gate preview" />
-                <div style="flex:1; min-width:180px;">
+          <div id="extrasDrawer" class="extras-box hidden">
+            <div class="form-grid">
+              <div class="field">
+                <label for="inputDoorNo" id="lblDoorNoText">House / Flat No.</label>
+                <input type="text" id="inputDoorNo" class="input" placeholder="e.g. 14 / 2B" maxlength="40" />
+              </div>
+              <div class="field">
+                <label for="inputFamilyName" id="lblFamilyText">Family Name</label>
+                <input type="text" id="inputFamilyName" class="input" placeholder="e.g. Sharma" maxlength="50" />
+              </div>
+              <div class="field span-2">
+                <label for="inputStreet" id="lblStreetText">Street / Area (auto-filled)</label>
+                <input type="text" id="inputStreet" class="input" maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="inputCity" id="lblCityText">Nearby City (auto-filled)</label>
+                <input type="text" id="inputCity" class="input" maxlength="60" />
+              </div>
+              <div class="field">
+                <label for="inputPincode" id="lblPincodeText">PIN Code</label>
+                <input type="text" id="inputPincode" class="input" inputmode="numeric" maxlength="6" />
+              </div>
+              <div class="field span-2">
+                <label for="inputNote" id="lblNoteText">Gate Note</label>
+                <textarea id="inputNote" class="textarea" placeholder="e.g. Blue gate, ring bell twice" maxlength="180"></textarea>
+              </div>
+              <div class="field span-2">
+                <label for="inputPhoto" id="lblPhotoText">Gate Photo</label>
+                <div class="photo-upload-box">
+                  <img id="photoPreviewImg" class="photo-thumb hidden" alt="Gate preview" />
                   <input type="file" id="inputPhoto" accept="image/*" style="max-width:100%;" />
-                  <div class="field-hint" style="margin-top:4px;">Helps couriers recognize your exact gate at a glance.</div>
+                  <button type="button" class="btn btn-outline btn-sm hidden" id="btnRemovePhoto">Remove</button>
                 </div>
-                <button type="button" class="btn btn-outline btn-sm hidden" id="btnRemovePhoto">Remove</button>
               </div>
             </div>
+          </div>
 
-            <div id="step2Error" class="status-banner status-error span-2 hidden"></div>
-          </form>
+          <div style="text-align:center; margin-top:10px;">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnBackToStep1">← Change location on map</button>
+          </div>
+        </form>
 
-          <aside class="sticky-preview">
-            <div class="preview-label" id="previewLabel">Live Address Card Preview</div>
-            <div class="house-card" id="miniPreviewCard">
-              <div class="house-card-head">
-                <div>
-                  <h3 class="house-card-name" id="previewName">Your House Name</h3>
-                  <p class="house-card-family" id="previewFamily"></p>
-                </div>
-                <span class="house-card-badge">DIGIPIN</span>
-              </div>
-              <div class="house-card-pin-band">
-                <div>
-                  <div class="house-card-pin-label" id="previewPinLabel">Official Digital Address Number</div>
-                  <div class="house-card-pin-value" id="previewPin">—</div>
-                </div>
-              </div>
-              <div class="house-card-body" style="grid-template-columns: 1fr;">
-                <div class="house-card-details" id="previewDetails"></div>
-              </div>
-              <div class="house-card-foot">
-                <span id="previewCoords">—</span>
-                <span>4 m × 4 m Grid</span>
-              </div>
-            </div>
-          </aside>
-        </div>
-
-        <div class="panel-actions">
-          <button class="btn btn-outline" id="btnBackToStep1">← Back to Map</button>
-          <button class="btn btn-primary btn-lg" id="btnToStep3">Create My House Card ✓</button>
+        <!-- Hidden mini preview IDs kept for i18n compatibility -->
+        <div class="hidden">
+          <span id="previewName"></span><span id="previewFamily"></span>
+          <div id="previewDetails"></div><span id="previewCoords"></span>
         </div>
       </div>
 
-      <!-- STEP 3: SHARE & PRINT HOUSE CARD -->
-      <div class="panel hidden" id="step-3">
-        <div class="panel-header no-print">
-          <h2 id="s3Heading">Step 3 — Your official digital house card is ready! 🎉</h2>
-          <p id="s3Desc">
-            Save it, share it on WhatsApp, send the QR code to delivery apps/guests, or print the nameplate for your front gate.
-          </p>
-        </div>
+      <!-- STEP 3: PRESENTATION-WORTHY HOUSE CARD -->
+      <div class="hidden" id="step-3">
+        <div class="present-card" id="finalHouseCard">
+          <div class="present-badge">🏠</div>
+          <h2 class="present-house-name" id="finalName">House Name</h2>
+          <p class="present-family" id="finalFamily"></p>
 
-        <div class="step3-grid">
-          <div>
-            <!-- Primary Printable Address Card -->
-            <div class="house-card" id="finalHouseCard">
-              <div class="house-card-head">
-                <div>
-                  <h3 class="house-card-name" id="finalName">House Name</h3>
-                  <p class="house-card-family" id="finalFamily"></p>
-                </div>
-                <span class="house-card-badge">🇮🇳 DIGIPIN</span>
-              </div>
-
-              <div class="house-card-pin-band">
-                <div>
-                  <div class="house-card-pin-label" id="finalPinLabel">Official India Post DIGIPIN Number</div>
-                  <div class="house-card-pin-value" id="finalPin">—</div>
-                </div>
-                <button class="btn btn-outline btn-sm no-print" id="btnCopyPinInline">Copy</button>
-              </div>
-
-              <div class="house-card-body">
-                <div class="house-card-details" id="finalDetails"></div>
-                <div class="qr-box">
-                  <div id="finalQrContainer"></div>
-                  <div class="qr-caption" id="finalQrCaption">Scan to open in Google Maps</div>
-                </div>
-              </div>
-
-              <div class="house-card-foot">
-                <span id="finalCoords">—</span>
-                <span>Exact Gate Box (~3.8 m × 3.8 m)</span>
-              </div>
-            </div>
-
-            <div class="qr-mode-row no-print">
-              <strong id="qrOpensLabel">QR Code opens:</strong>
-              <button class="chip-btn active" id="qrModeMaps" style="background:var(--navy); color:#fff; border-color:var(--navy);">Google Maps Pin</button>
-              <button class="chip-btn" id="qrModeCard">GharPin House Card Link</button>
-            </div>
-
-            <!-- Action Buttons -->
-            <div class="action-grid no-print">
-              <button class="btn btn-registry span-2" id="btnPublishRegistry">🌐 Publish to Public Directory (No Login)</button>
-              <div id="publishStatusMsg" class="status-banner status-info span-2 hidden" style="margin-bottom:0;"></div>
-              <button class="btn btn-whatsapp span-2" id="btnShareWhatsapp">💬 Share on WhatsApp</button>
-              <button class="btn btn-gmaps-publish span-2" id="btnPublishGmaps">🌍 Add House to Public Google Maps</button>
-              <button class="btn btn-navy" id="btnCopyAddress">📋 Copy Full Address</button>
-              <button class="btn btn-outline" id="btnCopyShareLink">🔗 Copy House Link</button>
-              <a class="btn btn-teal" id="btnOpenGmaps" href="#" target="_blank" rel="noopener">🧭 Open in Google Maps</a>
-              <button class="btn btn-primary" id="btnSaveHouse">💾 Save to My Houses</button>
-              <button class="btn btn-outline span-2" id="btnPrintCard">🖨️ Print House Address Card / Gate QR</button>
-            </div>
+          <div class="present-code-box">
+            <div class="present-code-lbl">Global Plus Code (Works on Google Maps)</div>
+            <div class="present-plus-big" id="finalPlusCode">—</div>
+            <div class="present-code-lbl" style="margin-bottom:5px;">Official India Post DIGIPIN</div>
+            <span class="present-digipin-pill" id="finalPin">—</span>
           </div>
 
-          <!-- Downloadable Gate Nameplate Studio -->
-          <div class="plaque-panel no-print">
-            <h3 id="plaqueTitle">Printable Gate Nameplate</h3>
-            <p id="plaqueDesc">Download a high-resolution PNG sign you can print, laminate, or give to a local signboard shop.</p>
+          <div class="present-details" id="finalDetails"></div>
 
-            <div class="theme-swatches" role="group" aria-label="Nameplate theme">
-              <button class="swatch-btn active" data-theme="navy">
-                <span class="swatch-dot" style="background:#0f2942;"></span> <span id="themeNavyLabel">Modern Navy</span>
-              </button>
-              <button class="swatch-btn" data-theme="brass">
-                <span class="swatch-dot" style="background:#5c4119;"></span> <span id="themeBrassLabel">Classic Brass</span>
-              </button>
-              <button class="swatch-btn" data-theme="minimal">
-                <span class="swatch-dot" style="background:#f8fafc;"></span> <span id="themeMinimalLabel">Clean White</span>
-              </button>
-            </div>
+          <div class="qr-center-box">
+            <div id="finalQrContainer"></div>
+            <div class="qr-caption" id="finalQrCaption">Scan for directions</div>
+          </div>
 
-            <div class="plaque-canvas-wrap">
-              <canvas id="plaqueCanvas" width="1200" height="720"></canvas>
-            </div>
+          <div id="publishStatusMsg" class="status-banner status-info hidden" style="margin-top:14px; text-align:left;"></div>
+          <div id="finalCoords" class="hidden"></div>
+        </div>
 
-            <button class="btn btn-navy" style="width:100%;" id="btnDownloadPlaque">
-              ⬇️ Download Nameplate Image (PNG)
-            </button>
+        <!-- Only 3 Big Clear Actions -->
+        <div class="big-action-stack no-print">
+          <button class="btn btn-whatsapp btn-block" id="btnShareWhatsapp">💬 Share on WhatsApp</button>
+          <a class="btn btn-blue btn-block" id="btnOpenGmaps" href="#" target="_blank" rel="noopener">🧭 Open in Google Maps</a>
+          <button class="btn btn-navy btn-block" id="btnDownloadPlaque">⬇️ Save Gate Nameplate (PNG)</button>
+        </div>
+
+        <div class="subtle-link-row no-print">
+          <button class="btn btn-ghost btn-sm" id="btnCopyPinInline">📋 Copy Code</button>
+          <button class="btn btn-ghost btn-sm" id="btnPrintCard">🖨️ Print</button>
+          <button class="btn btn-ghost btn-sm" id="btnPublishGmaps">🌍 Add to Google Maps</button>
+          <button class="btn btn-ghost btn-sm" id="btnBackToStep2">✏️ Rename</button>
+          <button class="btn btn-ghost btn-sm" id="btnTagAnother">+ New House</button>
+        </div>
+
+        <!-- Collapsible Nameplate Style Switcher -->
+        <div style="text-align:center; margin-top:6px;" class="no-print">
+          <button type="button" class="soft-toggle-btn" id="btnTogglePlaqueStudio">🎨 Customize Gate Sign ▾</button>
+        </div>
+        <div id="plaqueStudioDrawer" class="card hidden no-print">
+          <div class="theme-swatches">
+            <button class="swatch-btn active" data-theme="navy"><span class="swatch-dot" style="background:#0e2a47;"></span> Navy</button>
+            <button class="swatch-btn" data-theme="brass"><span class="swatch-dot" style="background:#5c4119;"></span> Brass</button>
+            <button class="swatch-btn" data-theme="minimal"><span class="swatch-dot" style="background:#fff;"></span> White</button>
+          </div>
+          <div class="plaque-canvas-wrap">
+            <canvas id="plaqueCanvas" width="1200" height="720"></canvas>
+          </div>
+          <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap;">
+            <button class="layer-btn active" id="qrModeMaps">QR: Google Maps</button>
+            <button class="layer-btn" id="qrModeCard">QR: House Card</button>
           </div>
         </div>
 
-        <div class="panel-actions no-print">
-          <button class="btn btn-outline" id="btnBackToStep2">← Edit House Name / Details</button>
-          <button class="btn btn-ghost" id="btnTagAnother">+ Tag Another House</button>
+        <!-- Hidden legacy buttons still referenced safely -->
+        <div class="hidden">
+          <button id="btnPublishRegistry"></button>
+          <button id="btnCopyAddress"></button>
+          <button id="btnCopyShareLink"></button>
+          <button id="btnSaveHouse"></button>
         </div>
       </div>
     </section>
 
-    <!-- ========================= TAB 2: FIND A HOUSE ========================= -->
+    <!-- ========================= TAB 2: FIND HOUSE ========================= -->
     <section id="tab-find" class="hidden">
-      <div class="panel">
-        <div class="panel-header">
-          <h2 id="findHeading">Find any house by DIGIPIN or GharPin link</h2>
-          <p id="findDesc">
-            Paste a 10-character DIGIPIN (like 39J-49L-L8T4) or a shared GharPin link to locate the exact 4 m × 4 m gate box on the map.
-          </p>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 style="margin:0; font-size:1.2rem; color:var(--navy);" id="findHeading">Find a House</h2>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnOpenRegistrySettings" title="Registry Settings">⚙️</button>
         </div>
 
-        <div class="registry-status-row">
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span id="registryModePill" class="reg-pill reg-pill-local">🧪 Local Preview Mode</span>
-            <span id="registryModeDesc" style="color:var(--ink-muted);">Connect free Supabase to share published houses across all phones.</span>
-          </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btnOpenRegistrySettings">⚙️ Registry Settings</button>
-        </div>
-
-        <div class="lookup-bar">
+        <div class="simple-search-row">
           <input
             type="text"
             id="lookupInput"
             class="input"
-            placeholder="DIGIPIN (39J-49L-L8T4), House Name, City, or PIN..."
+            placeholder="House name, Plus Code, or DIGIPIN..."
             autocomplete="off"
+            style="border-radius:999px;"
           />
-          <button class="btn btn-primary btn-lg" id="btnLookup">🔎 Locate House</button>
+          <button class="btn btn-primary btn-sm" id="btnLookup" style="min-height:48px; padding:0 18px;">Find</button>
         </div>
-
-        <div id="lookupPublicResults" class="pub-results-list hidden"></div>
 
         <div id="lookupError" class="status-banner status-error hidden"></div>
+        <div id="lookupPublicResults" class="pub-results-list hidden"></div>
 
-        <div id="lookupResultBox" class="lookup-result-card hidden">
-          <div>
-            <div id="exactMatchLabel" style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--post-red); font-weight:800;">
-              Exact DIGIPIN Match
-            </div>
-            <h3 id="lookupHouseTitle" style="margin:2px 0 4px; font-size:1.35rem; color:var(--navy);">39J-49L-L8T4</h3>
-            <div id="lookupMeta" style="font-size:0.88rem; color:var(--ink-muted);">—</div>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a id="lookupGmapsBtn" href="#" target="_blank" rel="noopener" class="btn btn-teal">🧭 Navigate (Google Maps)</a>
-            <button id="lookupVerifyBtn" class="btn btn-outline hidden">✓ Confirm Accurate</button>
-            <button id="lookupReportBtn" class="btn btn-ghost btn-sm hidden" style="color:var(--post-red);">⚑ Report</button>
-            <button id="lookupCopyCoordsBtn" class="btn btn-outline">📋 Copy Coordinates</button>
-            <button id="lookupNameItBtn" class="btn btn-navy">✏️ Add House Name</button>
+        <div id="lookupResultBox" class="hidden" style="background:var(--subtle); border-radius:16px; padding:14px; margin-bottom:12px; text-align:center;">
+          <div id="lookupHouseTitle" style="font-size:1.2rem; font-weight:800; color:var(--navy);"></div>
+          <div id="lookupMeta" style="font-size:0.84rem; color:var(--muted); margin:4px 0 10px;"></div>
+          <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+            <a id="lookupGmapsBtn" href="#" target="_blank" rel="noopener" class="btn btn-blue btn-sm">🧭 Navigate</a>
+            <button id="lookupVerifyBtn" class="btn btn-outline btn-sm hidden">✓ Confirm</button>
+            <button id="lookupReportBtn" class="btn btn-ghost btn-sm hidden" style="color:var(--accent);">⚑ Report</button>
+            <button id="lookupCopyCoordsBtn" class="btn btn-outline btn-sm">📋 Copy</button>
+            <button id="lookupNameItBtn" class="btn btn-navy btn-sm hidden">Name It</button>
           </div>
         </div>
 
-        <div class="map-wrapper">
-          <div class="map-overlay-top">
-            <div class="layer-toggle" role="group" aria-label="Lookup map layer">
-              <button class="layer-btn active" data-lookup-layer="hybrid" id="lookupHybridBtn">Hybrid</button>
-              <button class="layer-btn" data-lookup-layer="street" id="lookupStreetBtn">Street</button>
-              <button class="layer-btn" data-lookup-layer="satellite" id="lookupSatBtn">Satellite</button>
-              <button class="layer-btn" data-lookup-layer="topo" id="lookupTopoBtn">Topo</button>
-            </div>
+        <div class="map-wrapper" style="margin-bottom:0;">
+          <div class="map-float-tr">
+            <button type="button" class="pill-toggle active" data-lookup-layer="hybrid" id="lookupHybridBtn">Satellite</button>
+            <button type="button" class="pill-toggle" data-lookup-layer="street" id="lookupStreetBtn">Map</button>
           </div>
           <div id="lookupMap" class="map-canvas map-canvas-small"></div>
         </div>
 
-        <div class="explainer-grid">
-          <div class="explainer-card">
-            <h4 id="exp1Title">🇮🇳 Government Open Standard</h4>
-            <p id="exp1Desc">DIGIPIN was built by India Post, IIT Hyderabad, and NRSC/ISRO. Every 10-character code points to a unique ~3.8 m × 3.8 m square across India.</p>
-          </div>
-          <div class="explainer-card">
-            <h4 id="exp2Title">🚫 No Confusing Letters</h4>
-            <p id="exp2Desc">It only uses 16 symbols: 2–9 and C, F, J, K, L, M, P, T. There is never a confusing 0/O or 1/I.</p>
-          </div>
-          <div class="explainer-card">
-            <h4 id="exp3Title">🔒 Private &amp; Works Offline</h4>
-            <p id="exp3Desc">DIGIPIN math happens right on your phone. Your location and house name are never tracked or sent to any hidden database.</p>
-          </div>
+        <!-- Hidden legacy elements -->
+        <div class="hidden">
+          <span id="registryModePill"></span><span id="registryModeDesc"></span>
+          <button id="lookupSatBtn"></button><button id="lookupTopoBtn"></button>
         </div>
       </div>
     </section>
 
     <!-- ========================= TAB 3: SAVED HOUSES ========================= -->
     <section id="tab-saved" class="hidden">
-      <div class="panel">
-        <div class="panel-header">
-          <h2 id="savedHeading">My Saved Houses</h2>
-          <p id="savedDesc">
-            Keep your home, parents’ house, shop, farm, or friends’ houses saved in this browser for quick one-tap sharing.
-          </p>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
+          <h2 style="margin:0; font-size:1.2rem; color:var(--navy);" id="savedHeading">My Saved Houses</h2>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnToggleSavedMore">More ▾</button>
         </div>
 
-        <div class="saved-toolbar">
-          <input type="text" id="savedSearchInput" class="input" placeholder="Filter by house name, city, or DIGIPIN..." style="max-width:340px;" />
+        <div id="savedMoreBox" class="extras-box hidden" style="margin-bottom:12px;">
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn btn-outline btn-sm" id="btnExportSaved">⬇️ Export Backup (JSON)</button>
+            <button class="btn btn-outline btn-sm" id="btnExportSaved">⬇️ Export Backup</button>
             <label class="btn btn-outline btn-sm" style="cursor:pointer;">
               <span id="importLabelText">⬆️ Import Backup</span>
               <input type="file" id="importSavedInput" accept="application/json" class="hidden" />
@@ -498,132 +364,76 @@
           </div>
         </div>
 
+        <input type="text" id="savedSearchInput" class="input" placeholder="Search saved houses..." style="border-radius:999px; margin-bottom:12px;" />
         <div id="savedListContainer"></div>
       </div>
     </section>
   </main>
 
-  <!-- Footer -->
-  <footer class="site-footer no-print">
-    <div class="footer-box">
-      <p>
-        <strong>How GharPin works:</strong> Location-to-DIGIPIN conversion runs 100% locally in your browser using India Post’s open-source
-        <strong>DIGIPIN</strong> specification (bounding box 2.5°N–38.5°N, 63.5°E–99.5°E).
-        Because DIGIPIN is privacy-first and stateless, custom <strong>House Names</strong> are stored locally on your device and encoded directly into any shareable link you choose to send — no government registration or login required.
-      </p>
-      <p>
-        Map imagery: Esri World Imagery &amp; OpenStreetMap.<br />
-        Always verify your pin in Satellite view before printing your gate plaque.
-      </p>
+  <!-- Registry Settings Modal (discreet gear icon) -->
+  <div id="registrySettingsModal" class="lang-modal hidden no-print" role="dialog" aria-modal="true">
+    <div class="lang-modal-card" style="max-width:480px;">
+      <div class="lang-modal-head">
+        <h3>Registry Settings</h3>
+        <button type="button" class="lang-close-btn" id="btnCloseRegistryModal">✕</button>
+      </div>
+      <div class="gmaps-modal-body">
+        <div class="field">
+          <label for="inputSupabaseUrl">Database URL</label>
+          <input type="url" id="inputSupabaseUrl" class="input" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="inputSupabaseKey">Publishable Key</label>
+          <input type="text" id="inputSupabaseKey" class="input" autocomplete="off" />
+        </div>
+        <div id="registryTestMsg" class="status-banner status-info hidden"></div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-teal" style="flex:1;" id="btnSaveRegistryConfig">Save &amp; Test</button>
+          <button type="button" class="btn btn-outline" id="btnClearRegistryConfig">Local Only</button>
+        </div>
+      </div>
     </div>
-  </footer>
+  </div>
 
-  <!-- Public Directory Backend Settings Modal (Supabase Free Tier) -->
-  <div id="registrySettingsModal" class="lang-modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="registryModalTitle">
+  <!-- Add to Public Google Maps Modal -->
+  <div id="gmapsPublishModal" class="lang-modal hidden no-print" role="dialog" aria-modal="true">
     <div class="lang-modal-card" style="max-width:520px;">
-      <div class="lang-modal-head" style="background:#0f766e;">
-        <h3 id="registryModalTitle">⚙️ Public Directory Settings (Supabase)</h3>
-        <button type="button" class="lang-close-btn" id="btnCloseRegistryModal" aria-label="Close">✕</button>
+      <div class="lang-modal-head" style="background:var(--blue);">
+        <h3>Add House to Google Maps</h3>
+        <button type="button" class="lang-close-btn" id="btnCloseGmapsModal">✕</button>
       </div>
       <div class="gmaps-modal-body">
         <div class="gmaps-note-box">
-          <strong>Zero login for users!</strong> Connect your free <strong>Supabase</strong> project once so every published house is automatically searchable across <strong>all phones</strong> worldwide. Run <code>backend/supabase_schema.sql</code> in Supabase SQL Editor first.
+          Google requires a quick submit from your own Google account. Copy each line below, open Google Maps on your gate, and tap <strong>Add an address</strong>.
         </div>
-        <div class="field">
-          <label for="inputSupabaseUrl">Supabase Project URL</label>
-          <input type="url" id="inputSupabaseUrl" class="input" placeholder="https://xyzcompany.supabase.co" autocomplete="off" />
-        </div>
-        <div class="field">
-          <label for="inputSupabaseKey">Supabase Anon (Public) Key</label>
-          <input type="text" id="inputSupabaseKey" class="input" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." autocomplete="off" />
-        </div>
-        <div id="registryTestMsg" class="status-banner status-info hidden" style="margin-bottom:0;"></div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-teal" style="flex:1;" id="btnSaveRegistryConfig">Save &amp; Test Connection</button>
-          <button type="button" class="btn btn-outline" id="btnClearRegistryConfig">Use Local Preview</button>
-        </div>
+        <div id="gmapsCopyFields" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <button type="button" class="btn btn-outline btn-sm" id="btnCopyGmapsPack">📋 Copy All Details</button>
+        <a id="btnLaunchGmapsPin" href="#" target="_blank" rel="noopener" class="btn btn-blue">📍 Open Gate in Google Maps</a>
+        <a id="btnLaunchOsmEdit" href="#" target="_blank" rel="noopener" class="btn btn-teal btn-sm">🗺️ Also Add on OpenStreetMap</a>
       </div>
     </div>
   </div>
 
-  <!-- Publish House to Public Google Maps Guided Modal -->
-  <div id="gmapsPublishModal" class="lang-modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="gmapsModalTitle">
-    <div class="lang-modal-card" style="max-width:580px;">
-      <div class="lang-modal-head" style="background:linear-gradient(135deg,#1a73e8,#0f2942);">
-        <h3 id="gmapsModalTitle">🌍 Add House to Public Google Maps</h3>
-        <button type="button" class="lang-close-btn" id="btnCloseGmapsModal" aria-label="Close">✕</button>
-      </div>
-      <div class="gmaps-modal-body">
-        <div class="gmaps-note-box">
-          <strong id="gmapsNoteTitle">How public publishing works:</strong>
-          <span id="gmapsNoteText">Google requires you to submit new house addresses directly from your own Google account (no third-party app can auto-publish to Google Maps). Use the one-tap copy buttons below, then submit right inside Google Maps — Google usually reviews and publishes it within a few days.</span>
-        </div>
-
-        <div class="gmaps-step-card">
-          <div class="gmaps-step-title">
-            <span class="gmaps-step-num">1</span>
-            <span id="gmapsStep1Title">Copy your ready house details</span>
-          </div>
-          <div id="gmapsCopyFields" style="display:flex; flex-direction:column; gap:8px;"></div>
-          <button type="button" class="btn btn-outline btn-sm" id="btnCopyGmapsPack">📋 Copy Everything at Once</button>
-        </div>
-
-        <div class="gmaps-step-card">
-          <div class="gmaps-step-title">
-            <span class="gmaps-step-num">2</span>
-            <span id="gmapsStep2Title">Open Google Maps at your exact gate pin</span>
-          </div>
-          <div style="font-size:0.84rem; color:var(--ink-muted);" id="gmapsStep2Desc">
-            In Google Maps, tap your dropped pin or tap <strong>Contribute → Update address / Add an address</strong> (or <strong>Add a missing place</strong>), paste your copied details, and tap <strong>Submit</strong>.
-          </div>
-          <a id="btnLaunchGmapsPin" href="#" target="_blank" rel="noopener" class="btn btn-gmaps-publish">
-            📍 Open Exact Gate Pin in Google Maps
-          </a>
-          <a id="btnLaunchGmapsContribute" href="https://www.google.com/maps/contrib/" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
-            ➕ Open Google Maps Contribute
-          </a>
-        </div>
-
-        <div class="gmaps-step-card">
-          <div class="gmaps-step-title">
-            <span class="gmaps-step-num">3</span>
-            <span id="gmapsStep3Title">Optional: Also add to OpenStreetMap (Free Public Map)</span>
-          </div>
-          <div style="font-size:0.82rem; color:var(--ink-muted);" id="gmapsStep3Desc">
-            OpenStreetMap powers many open navigation and delivery apps across India.
-          </div>
-          <a id="btnLaunchOsmEdit" href="#" target="_blank" rel="noopener" class="btn btn-teal btn-sm">
-            🗺️ Add on OpenStreetMap
-          </a>
-        </div>
-
-        <div style="font-size:0.78rem; color:var(--ink-light); text-align:center;" id="gmapsPrivacyNote">
-          Privacy tip: Only submit your house name/address if you want it publicly visible on Google Maps.
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Language Picker Modal (All 22 Scheduled Languages of India + English) -->
-  <div id="langModal" class="lang-modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="langModalTitle">
+  <!-- Language Picker Modal -->
+  <div id="langModal" class="lang-modal hidden no-print" role="dialog" aria-modal="true">
     <div class="lang-modal-card">
       <div class="lang-modal-head">
         <h3 id="langModalTitle">Choose Language / भाषा चुनें</h3>
-        <button type="button" class="lang-close-btn" id="btnCloseLang" aria-label="Close">✕</button>
+        <button type="button" class="lang-close-btn" id="btnCloseLang">✕</button>
       </div>
       <div class="lang-search-wrap">
-        <input type="text" id="langSearchInput" class="input" placeholder="Search language (e.g. Hindi, తెలుగు, മലയാളം)..." autocomplete="off" />
+        <input type="text" id="langSearchInput" class="input" placeholder="Search language..." autocomplete="off" />
       </div>
       <div id="langGridList" class="lang-grid"></div>
     </div>
   </div>
 
-  <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="i18n-core.js"></script>
   <script src="i18n-part1.js"></script>
   <script src="i18n-part2.js"></script>
+  <script src="pluscode.js"></script>
   <script src="india-data.js"></script>
   <script src="digipin.js"></script>
   <script src="public-registry.js"></script>
