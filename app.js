@@ -36,6 +36,8 @@
     userEditedPincode: false,
     footprintSqM: 0,
     footprintSqFt: 0,
+    customOutline: [],
+    drawingRoof: false,
     houseName: '',
     doorNo: '',
     familyName: '',
@@ -166,6 +168,9 @@
       digiPin: state.digiPin,
       lat: Number(state.lat.toFixed(6)),
       lon: Number(state.lon.toFixed(6)),
+      customOutline: Array.isArray(state.customOutline) ? state.customOutline : [],
+      footprintSqM: state.footprintSqM || 0,
+      footprintSqFt: state.footprintSqFt || 0,
       updatedAt: new Date().toISOString()
     };
   }
@@ -351,6 +356,11 @@
     });
 
     pickerMap.on('click', (e) => {
+      if (state.drawingRoof) {
+        addRoofCorner(e.latlng.lat, e.latlng.lng);
+        return;
+      }
+      if (state.isLockedExisting) return;
       if (pickerAccuracyCircle) { pickerMap.removeLayer(pickerAccuracyCircle); pickerAccuracyCircle = null; }
       updatePickedLocation(e.latlng.lat, e.latlng.lng, { pan: false, reverseGeocode: true });
     });
@@ -410,28 +420,90 @@
     return true;
   }
 
+  function renderCustomRoofOutline() {
+    if (!footprintLayerGroup || !Array.isArray(state.customOutline) || !state.customOutline.length) return;
+    footprintLayerGroup.clearLayers();
+    state.customOutline.forEach((pt) => {
+      L.circleMarker(pt, {
+        radius: 5,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: '#00e5ff',
+        fillOpacity: 1
+      }).addTo(footprintLayerGroup);
+    });
+    if (state.customOutline.length >= 2) {
+      L.polygon(state.customOutline, {
+        color: '#00e5ff',
+        weight: 3,
+        fillColor: '#00e5ff',
+        fillOpacity: state.customOutline.length >= 3 ? 0.28 : 0.08
+      }).addTo(footprintLayerGroup);
+    }
+    const fpEl = $('liveFootprintMeta');
+    if (state.customOutline.length >= 3 && window.IndiaMapData) {
+      const sqm = Math.round(window.IndiaMapData.polygonAreaSqMeters(state.customOutline));
+      const sqft = Math.round(sqm * 10.7639);
+      state.footprintSqM = sqm;
+      state.footprintSqFt = sqft;
+      if (fpEl) fpEl.textContent = `🏡 Custom house outline: ~${sqm} m² (~${sqft.toLocaleString()} sq ft)`;
+      if ($('roofDrawHint')) $('roofDrawHint').textContent = `${state.customOutline.length} corners · ~${sqm} m² (~${sqft.toLocaleString()} sq ft)`;
+    } else if ($('roofDrawHint')) {
+      $('roofDrawHint').textContent = `${state.customOutline.length} corner(s) — tap at least ${3 - state.customOutline.length} more`;
+    }
+  }
+
+  function addRoofCorner(lat, lon) {
+    state.customOutline.push([Number(lat.toFixed(6)), Number(lon.toFixed(6))]);
+    renderCustomRoofOutline();
+  }
+
+  function toggleRoofDrawing(forceOff) {
+    const btn = $('btnDrawRoof');
+    const bar = $('roofDrawBar');
+    state.drawingRoof = forceOff === true ? false : !state.drawingRoof;
+    if (btn) btn.classList.toggle('active', state.drawingRoof);
+    if (bar) bar.classList.toggle('hidden', !state.drawingRoof);
+    if (state.drawingRoof) {
+      if (pickerMap) pickerMap.getContainer().style.cursor = 'crosshair';
+      showToast('Tap each corner of your house roof, then tap Done ✓');
+      if (state.customOutline.length) renderCustomRoofOutline();
+    } else {
+      if (pickerMap) pickerMap.getContainer().style.cursor = '';
+      if (state.customOutline.length >= 3) {
+        renderCustomRoofOutline();
+      } else {
+        scheduleHouseFootprint(state.lat, state.lon);
+      }
+    }
+  }
+
   function scheduleHouseFootprint(lat, lon) {
+    // Preserve custom user-drawn roof polygon if present!
+    if (Array.isArray(state.customOutline) && state.customOutline.length >= 3) {
+      renderCustomRoofOutline();
+      return;
+    }
     const fpEl = $('liveFootprintMeta');
     if (fpEl) fpEl.textContent = '🏡 Checking house shape & size…';
     clearTimeout(footprintTimer);
     footprintTimer = setTimeout(async () => {
       if (!window.IndiaMapData || !window.IndiaMapData.fetchHouseFootprints || !pickerMap || !footprintLayerGroup) return;
       try {
-        const { matched, nearby } = await window.IndiaMapData.fetchHouseFootprints(lat, lon, 85);
+        const { matched, nearby } = await window.IndiaMapData.fetchHouseFootprints(lat, lon, 100);
         footprintLayerGroup.clearLayers();
 
-        // Draw nearby houses faintly so user can tap any exact rooftop shape
         nearby.forEach((b) => {
-          const isMatch = matched && b.id === matched.id;
-          if (isMatch) return;
+          if (matched && b.id === matched.id) return;
           const poly = L.polygon(b.coords, {
             color: '#ffffff',
-            weight: 1.2,
+            weight: 1.4,
             dashArray: '4 4',
             fillColor: '#ffffff',
-            fillOpacity: 0.08
+            fillOpacity: 0.1
           }).addTo(footprintLayerGroup);
           poly.on('click', (ev) => {
+            if (state.drawingRoof) { addRoofCorner(ev.latlng.lat, ev.latlng.lng); return; }
             if (state.isLockedExisting) return;
             updatePickedLocation(ev.latlng.lat, ev.latlng.lng, { pan: false, reverseGeocode: true });
           });
@@ -444,7 +516,7 @@
             color: '#00e5ff',
             weight: 3,
             fillColor: '#00e5ff',
-            fillOpacity: 0.24
+            fillOpacity: 0.28
           }).addTo(footprintLayerGroup);
           matchPoly.bindTooltip(
             `${matched.name ? `${matched.name} · ` : ''}~${matched.areaSqM} m² (${matched.areaSqFt.toLocaleString()} sq ft)`,
@@ -453,19 +525,18 @@
           if (fpEl) {
             fpEl.textContent = `🏡 House shape outlined: ~${matched.areaSqM} m² (~${matched.areaSqFt.toLocaleString()} sq ft)`;
           }
-          // Pre-fill house name from OSM building name only if empty
           if (matched.name && !state.houseName && !state.isLockedExisting && !/^\d+$/.test(matched.name)) {
             state.houseName = matched.name;
           }
         } else {
           state.footprintSqM = 0;
           state.footprintSqFt = 0;
-          if (fpEl) fpEl.textContent = '🏡 Exact roof shape not mapped in OSM yet — showing 3.8 m × 3.8 m DIGIPIN box';
+          if (fpEl) fpEl.textContent = '🏡 Roof not mapped yet — tap "✏️ Outline Roof" to trace it';
         }
       } catch {
-        if (fpEl) fpEl.textContent = '🏡 Showing official 3.8 m × 3.8 m DIGIPIN box';
+        if (fpEl) fpEl.textContent = '🏡 Tap "✏️ Outline Roof" to trace your exact house shape';
       }
-    }, 650);
+    }, 450);
   }
 
   function switchPickerLayer(mode) {
@@ -1389,6 +1460,8 @@
     state.userEditedPincode = false;
     state.footprintSqM = 0;
     state.footprintSqFt = 0;
+    state.customOutline = [];
+    state.drawingRoof = false;
     state.houseName = '';
     state.doorNo = '';
     state.familyName = '';
@@ -1764,6 +1837,9 @@
     state.userEditedCity = true;
     state.userEditedPincode = true;
     state.houseName = house.houseName || '';
+    state.customOutline = Array.isArray(house.customOutline) ? house.customOutline : [];
+    state.footprintSqM = house.footprintSqM || 0;
+    state.footprintSqFt = house.footprintSqFt || 0;
     state.doorNo = house.doorNo || '';
     state.familyName = house.familyName || '';
     state.street = house.street || '';
@@ -1882,6 +1958,24 @@
     $('layerSatBtn').addEventListener('click', () => switchPickerLayer('satellite'));
     $('layerTopoBtn').addEventListener('click', () => switchPickerLayer('topo'));
     $('btnToggleLandmarks').addEventListener('click', toggleNearbyLandmarks);
+    $('btnDrawRoof').addEventListener('click', () => toggleRoofDrawing());
+    $('btnRoofUndo').addEventListener('click', () => {
+      state.customOutline.pop();
+      if (state.customOutline.length) renderCustomRoofOutline();
+      else {
+        footprintLayerGroup && footprintLayerGroup.clearLayers();
+        if ($('roofDrawHint')) $('roofDrawHint').textContent = 'Tap 3+ corners of your house roof on the map';
+      }
+    });
+    $('btnRoofClear').addEventListener('click', () => {
+      state.customOutline = [];
+      state.footprintSqM = 0;
+      state.footprintSqFt = 0;
+      footprintLayerGroup && footprintLayerGroup.clearLayers();
+      if ($('roofDrawHint')) $('roofDrawHint').textContent = 'Tap 3+ corners of your house roof on the map';
+      scheduleHouseFootprint(state.lat, state.lon);
+    });
+    $('btnRoofDone').addEventListener('click', () => toggleRoofDrawing(true));
 
     document.querySelectorAll('.chip-btn[data-lat]').forEach((btn) => {
       btn.addEventListener('click', () => {
