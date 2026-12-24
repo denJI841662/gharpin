@@ -36,8 +36,8 @@
   // English master dictionary (all fallback keys)
   const EN = {
     brandSub: 'Official DIGIPIN + House Name',
-    navTag: 'Tag House',
-    navFind: 'Find House',
+    navTag: 'Tag',
+    navFind: 'Find',
     navSaved: 'Saved',
     heroTitle: 'Give every house in India an exact digital address.',
     heroDesc: 'In 3 easy steps, generate your house’s official 10-character DIGIPIN (4 m × 4 m accuracy), add your House Name, and share a QR card or printable gate nameplate.',
@@ -52,20 +52,20 @@
 
     s1Heading: 'Step 1 — Point to your house or main gate',
     s1Desc: 'Tap the red button to use your phone’s GPS, or search your town/area, then drag the pin directly onto your rooftop or front gate on Satellite view.',
-    btnGps: 'Use My Current Location',
-    searchPh: 'Area, village, PIN code, or DIGIPIN...',
-    btnSearch: 'Search',
-    s1Hint: 'Switch to Satellite view to see your roof clearly, then tap anywhere or drag the red pin right onto your gate.',
+    btnGps: 'Find Me',
+    searchPh: 'Search town, village, or PIN...',
+    btnSearch: 'Go',
+    s1Hint: 'Tap your house roof on the map below.',
     layerSat: 'Satellite',
-    layerStreet: 'Street',
-    mapTip: 'Tap map or drag pin onto your gate (~4 m accuracy)',
+    layerStreet: 'Map',
+    mapTip: 'Tap your house roof on the map',
     tryExample: 'Try an example:',
-    livePinLabel: 'Official DIGIPIN (Generated Live on Your Device)',
-    btnCopyNum: 'Copy Number',
-    btnToStep2: 'Next: Add House Name →',
+    livePinLabel: 'Official Address Code',
+    btnCopyNum: 'Copy Code',
+    btnToStep2: 'Name & Save My House →',
 
-    s2Heading: 'Step 2 — Add your House Name & simple details',
-    s2Desc: 'Give your house a clear name so family, guests, couriers, and emergency services recognize it right away.',
+    s2Heading: 'What is your house called?',
+    s2Desc: 'Type your house name and tap Save. Place & city are filled automatically!',
     lblHouseName: 'House Name',
     reqBadge: 'Required',
     optBadge: '(Optional)',
@@ -220,6 +220,7 @@
     // Step 1
     setText('s1Heading', t('s1Heading'));
     setText('s1Desc', t('s1Desc'));
+    // Fix setTextWithIcon for simplified Find Me & Save buttons
     setTextWithIcon('btnUseGps', '📡', t('btnGps'));
     setAttr('placeSearchInput', 'placeholder', t('searchPh'));
     setText('btnSearchPlace', t('btnSearch'));
@@ -263,13 +264,10 @@
     setText('qrOpensLabel', t('qrOpensLabel'));
     setText('qrModeMaps', t('qrModeMaps'));
     setText('qrModeCard', t('qrModeCard'));
+    // Leave clean minimal button icons/text for Step 3 simple buttons
     setTextWithIcon('btnShareWhatsapp', '💬', t('btnWhatsapp'));
-    setTextWithIcon('btnPublishGmaps', '🌍', t('btnPublishGmaps'));
-    setTextWithIcon('btnCopyAddress', '📋', t('btnCopyAddr'));
-    setTextWithIcon('btnCopyShareLink', '🔗', t('btnCopyLink'));
     setTextWithIcon('btnOpenGmaps', '🧭', t('btnOpenMaps'));
-    setTextWithIcon('btnSaveHouse', '💾', t('btnSaveHouse'));
-    setTextWithIcon('btnPrintCard', '🖨️', t('btnPrint'));
+    setTextWithIcon('btnDownloadPlaque', '⬇️', t('btnDownloadPlaque'));
     setText('plaqueTitle', t('plaqueTitle'));
     setText('plaqueDesc', t('plaqueDesc'));
     setText('themeNavyLabel', t('themeNavy'));
