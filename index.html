@@ -165,7 +165,8 @@
           <div class="live-pin-info">
             <span class="live-pin-label" id="livePinLabel">Official DIGIPIN (Generated Live on Your Device)</span>
             <span class="live-pin-code" id="liveDigiPin">—</span>
-            <span class="live-address-meta" id="liveAddressMeta">📍 Detecting locality…</span>
+            <span class="live-address-meta" id="liveAddressMeta">📍 Detecting place &amp; nearby city…</span>
+            <span class="live-pin-meta" id="liveFootprintMeta">🏡 Checking house shape &amp; size…</span>
             <span class="live-pin-meta" id="liveCoordsMeta">Coordinates: —</span>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -182,6 +183,11 @@
           <p id="s2Desc">
             Give your house a clear name so family, guests, couriers, and emergency services recognize it right away.
           </p>
+        </div>
+
+        <div id="houseLockBanner" class="status-banner status-warn hidden">
+          <span>🔒</span>
+          <span id="houseLockText"><strong>House Number Permanently Locked:</strong> You can update the House Name or notes below, but the official DIGIPIN number and location can never be changed.</span>
         </div>
 
         <div class="step2-layout">
