@@ -114,8 +114,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .main-nav {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
   background: rgba(255, 255, 255, 0.1);
   padding: 3px;
   border-radius: 13px;
@@ -124,16 +124,17 @@ button, input, textarea, select { font: inherit; color: inherit; }
   border: 0;
   background: transparent;
   color: #cbd5e1;
-  padding: 8px 6px;
+  padding: 8px 4px;
   border-radius: 10px;
-  font-size: 0.88rem;
+  font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 .nav-btn.active {
   background: #fff;
@@ -761,6 +762,138 @@ button, input, textarea, select { font: inherit; color: inherit; }
   place-items: center;
   font-size: 14px;
   box-shadow: 0 2px 6px rgba(0,0,0,0.24);
+}
+
+/* ================= NEIGHBORHOOD NUMBER GRID MAP (US/EU Dark-Navy Style!) ================= */
+.grid-map-shell {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid #243b55;
+  background: #0d1b2a;
+  box-shadow: var(--shadow-lg);
+}
+.grid-map-canvas {
+  width: 100%;
+  height: 490px;
+  background: #0d1b2a;
+  z-index: 1;
+}
+.grid-dark-tiles {
+  filter: invert(93%) hue-rotate(196deg) brightness(72%) contrast(98%) saturate(42%);
+}
+.grid-roof-label {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #eef4ff;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #09131f, 0 0 6px #09131f;
+  pointer-events: none;
+  line-height: 1.05;
+}
+.grid-roof-label.is-registered {
+  color: #fde68a;
+  font-size: 11.5px;
+}
+.grid-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.grid-mode-pills {
+  display: inline-flex;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 3px;
+  gap: 2px;
+}
+.grid-pill-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+.grid-pill-btn.active {
+  background: var(--navy);
+  color: #fff;
+}
+.grid-start-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+.grid-start-input {
+  width: 68px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 10px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  background: #fff;
+}
+.grid-sheet-card {
+  margin-top: 12px;
+  background: #0e2238;
+  color: #fff;
+  border-radius: var(--radius);
+  padding: 16px;
+  border: 1px solid #2b4c73;
+  box-shadow: var(--shadow-sm);
+}
+.grid-sheet-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.grid-sheet-num {
+  display: inline-block;
+  background: #1d4ed8;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  margin-bottom: 4px;
+}
+.grid-sheet-title { margin: 0; font-size: 1.2rem; font-weight: 800; color: #fff; }
+.grid-sheet-sub { font-size: 0.82rem; color: #b7cde6; margin-top: 2px; }
+.grid-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 8px;
+}
+.legend-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: middle;
 }
 
 /* Shared Banner & Toast */
