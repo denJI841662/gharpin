@@ -238,17 +238,20 @@
 
   function goToStep(stepNum) {
     if (state.isLockedExisting && stepNum === 1) {
-      showToast('🔒 House number is locked. Tap "+ Tag Another House" to pin a different house.');
+      showToast('🔒 House number is locked. Tap "+ New House" to tag a different house.');
       return;
     }
     if (stepNum === 3 && !validateStep2()) return;
 
     state.step = stepNum;
     [1, 2, 3].forEach((n) => {
-      $(`step-${n}`).classList.toggle('hidden', n !== stepNum);
+      const panel = $(`step-${n}`);
+      if (panel) panel.classList.toggle('hidden', n !== stepNum);
       const el = $(`stepper${n}`);
-      el.classList.toggle('active', n === stepNum);
-      el.classList.toggle('completed', n < stepNum);
+      if (el) {
+        el.classList.toggle('active', n === stepNum);
+        el.classList.toggle('completed', n < stepNum);
+      }
     });
 
     if (stepNum === 1 && pickerMap) {
@@ -384,6 +387,14 @@
     const decoded = DigiPinEngine.getLatLngFromDigiPin(state.digiPin);
     state.bounds = decoded.bounds;
 
+    // Update Google-style Plus Code + Town immediately
+    if (window.PlusCodeEngine) {
+      const pc = window.PlusCodeEngine.formatPlusAddress(state.lat, state.lon, state.city);
+      state.plusCode = pc.full;
+      state.plusCodeShort = pc.short;
+      if ($('livePlusCode')) $('livePlusCode').textContent = pc.display;
+    }
+
     if (pickerMarker) {
       pickerMarker.setLatLng([state.lat, state.lon]);
     }
@@ -409,9 +420,9 @@
       }
     }
 
-    $('liveDigiPin').textContent = state.digiPin;
+    $('liveDigiPin').textContent = `DIGIPIN: ${state.digiPin}`;
     $('liveCoordsMeta').textContent =
-      `Coordinates: ${state.lat.toFixed(6)}, ${state.lon.toFixed(6)} · Box: ~${decoded.cellSizeMeters.width} m × ${decoded.cellSizeMeters.height} m`;
+      `${state.lat.toFixed(6)}, ${state.lon.toFixed(6)} · ~${decoded.cellSizeMeters.width}m × ${decoded.cellSizeMeters.height}m`;
 
     if (reverseGeocode) {
       scheduleReverseGeocode(state.lat, state.lon);
@@ -539,11 +550,21 @@
     }, 450);
   }
 
+  function updatePlusCodeDisplays() {
+    if (!window.PlusCodeEngine) return;
+    const locality = state.city || '';
+    const pc = window.PlusCodeEngine.formatPlusAddress(state.lat, state.lon, locality);
+    state.plusCode = pc.full;
+    state.plusCodeShort = pc.short;
+    if ($('livePlusCode')) $('livePlusCode').textContent = pc.display;
+    if ($('finalPlusCode')) $('finalPlusCode').textContent = pc.display;
+    if ($('previewPin')) $('previewPin').textContent = `${pc.short}  •  ${state.digiPin}`;
+  }
+
   function switchPickerLayer(mode) {
     applyLayerMode(pickerMap, pickerLayers, mode);
-    ['hybrid', 'street', 'satellite', 'topo'].forEach((m) => {
-      const btn = document.querySelector(`.layer-btn[data-layer="${m}"]`);
-      if (btn) btn.classList.toggle('active', m === mode);
+    document.querySelectorAll('[data-layer]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.layer === mode);
     });
   }
 
@@ -615,10 +636,10 @@
     const btn = $('btnUseGps');
     if (isFinal) {
       btn.disabled = false;
-      btn.textContent = '📡 Use My Current Location';
+      btn.textContent = '📡 Find Me';
     } else {
       btn.disabled = true;
-      btn.textContent = `🛰️ Refining GPS (±${Math.round(accuracy)} m)…`;
+      btn.textContent = `🛰️ Finding (±${Math.round(accuracy)}m)…`;
     }
 
     let smartZoom = 18;
@@ -897,10 +918,13 @@
           if (!state.userEditedPincode && pc) {
             state.pincode = pc;
           }
+          updatePlusCodeDisplays();
           if (state.step === 2) {
             syncFormFromState();
             updateLiveCardPreview();
           }
+        } else {
+          updatePlusCodeDisplays();
         }
       } catch {
         if (addrEl) addrEl.textContent = '📍 Pin placed (offline mode — DIGIPIN is exact)';
@@ -1082,6 +1106,7 @@
     $('finalFamily').textContent = house.familyName;
     $('finalFamily').classList.toggle('hidden', !house.familyName);
     $('finalPin').textContent = house.digiPin;
+    updatePlusCodeDisplays();
     $('finalDetails').innerHTML = renderDetailsHtml(house);
     $('finalCoords').textContent = `GPS: ${house.lat.toFixed(6)}, ${house.lon.toFixed(6)}`;
     $('btnOpenGmaps').href = DigiPinEngine.getGoogleMapsDirectionsUrl(house.lat, house.lon);
@@ -1237,9 +1262,13 @@
     drawRoundedRect(ctx, 96, 354, 720, 148, 20);
     ctx.fill();
 
+    // Also draw Plus Code + DIGIPIN on the downloadable Gate Nameplate!
+    const plusDisplay = window.PlusCodeEngine
+      ? window.PlusCodeEngine.formatPlusAddress(house.lat, house.lon, house.city).display
+      : '';
     ctx.fillStyle = t.label;
     ctx.font = '800 20px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(tr('plaquePinLabel', 'OFFICIAL DIGIPIN NUMBER'), 128, 398);
+    ctx.fillText(plusDisplay ? `PLUS CODE: ${plusDisplay}` : tr('plaquePinLabel', 'OFFICIAL DIGIPIN NUMBER'), 128, 398);
 
     ctx.fillStyle = t.pinText;
     ctx.font = '800 72px "JetBrains Mono", Consolas, monospace';
@@ -1441,14 +1470,18 @@
   function shareOnWhatsapp() {
     const house = getCurrentHouseObject();
     const shareUrl = buildShareUrl(house);
+    const plusText = window.PlusCodeEngine
+      ? window.PlusCodeEngine.formatPlusAddress(house.lat, house.lon, house.city).display
+      : '';
     const text =
       `🏠 *${house.houseName}*\n` +
+      (plusText ? `📍 *Plus Code:* ${plusText}\n` : '') +
+      `📮 *India Post DIGIPIN:* ${house.digiPin}\n` +
       (house.doorNo || house.street ? `${[house.doorNo, house.street].filter(Boolean).join(', ')}\n` : '') +
       (house.city || house.pincode ? `${[house.city, house.pincode].filter(Boolean).join(' - ')}\n` : '') +
-      `\n📮 *Official DIGIPIN:* ${house.digiPin}\n` +
-      (house.note ? `🚪 Gate Note: ${house.note}\n` : '') +
-      `\n🧭 *Navigate directly to our gate:*\n${DigiPinEngine.getGoogleMapsUrl(house.lat, house.lon)}\n` +
-      `\n🪪 *Digital House Card:*\n${shareUrl}`;
+      (house.note ? `🚪 ${house.note}\n` : '') +
+      `\n🧭 *Navigate:* ${DigiPinEngine.getGoogleMapsUrl(house.lat, house.lon)}\n` +
+      `🪪 *House Card:* ${shareUrl}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   }
 
@@ -1490,9 +1523,8 @@
 
   function switchLookupLayer(mode) {
     applyLayerMode(lookupMap, lookupLayers, mode);
-    ['hybrid', 'street', 'satellite', 'topo'].forEach((m) => {
-      const btn = document.querySelector(`.layer-btn[data-lookup-layer="${m}"]`);
-      if (btn) btn.classList.toggle('active', m === mode);
+    document.querySelectorAll('[data-lookup-layer]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.lookupLayer === mode);
     });
   }
 
@@ -1765,33 +1797,33 @@
         ? '<span class="reg-pill reg-pill-live" style="font-size:0.68rem;">🟢 Registered Live</span>'
         : '<span class="reg-pill reg-pill-local" style="font-size:0.68rem;">📱 Saved on Phone</span>';
 
+      const plusLine = window.PlusCodeEngine
+        ? window.PlusCodeEngine.formatPlusAddress(h.lat, h.lon, h.city).display
+        : '';
       return `<div class="saved-card">
         <div class="saved-card-head">
           <div style="min-width:0;">
             <h3>${escapeHtml(h.houseName || 'Unnamed House')}</h3>
-            ${h.familyName ? `<div style="font-size:0.78rem;color:#cbd5e1;margin-top:2px;">👤 ${escapeHtml(h.familyName)}</div>` : ''}
+            ${h.familyName ? `<div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">👤 ${escapeHtml(h.familyName)}</div>` : ''}
           </div>
           <span class="saved-pin">${escapeHtml(h.digiPin)}</span>
         </div>
 
         <div class="saved-card-body">
           ${h.photoDataUrl ? `<img src="${h.photoDataUrl}" alt="${escapeHtml(h.houseName)}" class="saved-photo" />` : ''}
-          ${doorStreet ? `<div class="saved-row"><span class="saved-row-label">🏘️</span><span>${escapeHtml(doorStreet)}</span></div>` : ''}
-          ${cityPin ? `<div class="saved-row"><span class="saved-row-label">📮</span><span><strong>${escapeHtml(cityPin)}</strong></span></div>` : ''}
-          ${h.note ? `<div class="saved-row"><span class="saved-row-label">🚪</span><span>${escapeHtml(h.note)}</span></div>` : ''}
-          ${(!doorStreet && !cityPin && !h.note) ? `<div class="saved-row" style="color:var(--ink-light);"><span class="saved-row-label">ℹ️</span><span>Tap <strong>Edit</strong> to add street, landmark, PIN code, or gate note.</span></div>` : ''}
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:2px;">
-            <span class="saved-coords-tag">${Number(h.lat).toFixed(5)}, ${Number(h.lon).toFixed(5)}</span>
-            ${pubBadge}
-          </div>
+          ${plusLine ? `<div class="saved-plus-line">📍 ${escapeHtml(plusLine)}</div>` : ''}
+          ${doorStreet ? `<div>${escapeHtml(doorStreet)}</div>` : ''}
+          ${cityPin ? `<div>${escapeHtml(cityPin)}</div>` : ''}
+          ${h.note ? `<div>🚪 ${escapeHtml(h.note)}</div>` : ''}
+          <div style="margin-top:4px;">${pubBadge}</div>
         </div>
 
         <div class="saved-actions">
-          <button class="btn btn-navy btn-sm" data-action="open" data-id="${escapeHtml(h.id)}">${escapeHtml(tr('btnOpenCard', 'Open Card'))}</button>
-          <button class="btn btn-outline btn-sm" data-action="edit" data-id="${escapeHtml(h.id)}">✏️ Edit</button>
-          <a class="btn btn-teal btn-sm" href="${DigiPinEngine.getGoogleMapsDirectionsUrl(h.lat, h.lon)}" target="_blank" rel="noopener">${escapeHtml(tr('btnNavigate', 'Navigate'))}</a>
-          <button class="btn btn-outline btn-sm" data-action="copy" data-id="${escapeHtml(h.id)}">📋 ${escapeHtml(tr('btnCopy', 'Copy'))}</button>
-          <button class="btn btn-ghost btn-sm" data-action="delete" data-id="${escapeHtml(h.id)}" style="color:var(--post-red); margin-left:auto;">${escapeHtml(tr('btnDelete', 'Delete'))}</button>
+          <button class="btn btn-navy btn-sm" data-action="open" data-id="${escapeHtml(h.id)}">Open</button>
+          <button class="btn btn-outline btn-sm" data-action="edit" data-id="${escapeHtml(h.id)}">✏️ Rename</button>
+          <a class="btn btn-blue btn-sm" href="${DigiPinEngine.getGoogleMapsDirectionsUrl(h.lat, h.lon)}" target="_blank" rel="noopener">Go</a>
+          <button class="btn btn-outline btn-sm" data-action="copy" data-id="${escapeHtml(h.id)}">Copy</button>
+          <button class="btn btn-ghost btn-sm" data-action="delete" data-id="${escapeHtml(h.id)}" style="color:var(--accent); margin-left:auto;">Delete</button>
         </div>
       </div>`;
     }).join('')}</div>`;
@@ -1933,9 +1965,10 @@
     });
     $('brandHome').addEventListener('click', () => switchTab('tag'));
 
-    // Stepper
+    // Stepper (optional in minimal UI)
     [1, 2, 3].forEach((n) => {
-      $(`stepper${n}`).addEventListener('click', () => goToStep(n));
+      const s = $(`stepper${n}`);
+      if (s) s.addEventListener('click', () => goToStep(n));
     });
 
     // Step 1 controls
@@ -1953,10 +1986,23 @@
       }
     });
 
-    $('layerHybridBtn').addEventListener('click', () => switchPickerLayer('hybrid'));
-    $('layerStreetBtn').addEventListener('click', () => switchPickerLayer('street'));
-    $('layerSatBtn').addEventListener('click', () => switchPickerLayer('satellite'));
-    $('layerTopoBtn').addEventListener('click', () => switchPickerLayer('topo'));
+    // Collapsible calm UI drawers
+    const toggleDrawer = (btnId, boxId) => {
+      const b = $(btnId), box = $(boxId);
+      if (b && box) b.addEventListener('click', () => box.classList.toggle('hidden'));
+    };
+    toggleDrawer('btnToggleMapTools', 'mapToolsDrawer');
+    toggleDrawer('btnToggleExtras', 'extrasDrawer');
+    toggleDrawer('btnTogglePlaqueStudio', 'plaqueStudioDrawer');
+    toggleDrawer('btnToggleSavedMore', 'savedMoreBox');
+
+    // Bind ALL layer buttons (floating pills + drawer buttons)
+    document.querySelectorAll('[data-layer]').forEach((btn) => {
+      btn.addEventListener('click', () => switchPickerLayer(btn.dataset.layer));
+    });
+    document.querySelectorAll('[data-lookup-layer]').forEach((btn) => {
+      btn.addEventListener('click', () => switchLookupLayer(btn.dataset.lookupLayer));
+    });
     $('btnToggleLandmarks').addEventListener('click', toggleNearbyLandmarks);
     $('btnDrawRoof').addEventListener('click', () => toggleRoofDrawing());
     $('btnRoofUndo').addEventListener('click', () => {
@@ -2068,7 +2114,12 @@
     $('btnToStep3').addEventListener('click', () => goToStep(3));
 
     // Step 3 controls
-    $('btnCopyPinInline').addEventListener('click', () => copyText(state.digiPin, `Copied DIGIPIN: ${state.digiPin}`));
+    $('btnCopyPinInline').addEventListener('click', () => {
+      const plus = window.PlusCodeEngine
+        ? window.PlusCodeEngine.formatPlusAddress(state.lat, state.lon, state.city).display
+        : '';
+      copyText(plus ? `${plus}\nDIGIPIN: ${state.digiPin}` : state.digiPin, `Copied ${plus || state.digiPin}`);
+    });
     $('qrModeMaps').addEventListener('click', () => {
       state.qrMode = 'maps';
       renderFinalCard();
@@ -2158,10 +2209,6 @@
         runLookup();
       }
     });
-    $('lookupHybridBtn').addEventListener('click', () => switchLookupLayer('hybrid'));
-    $('lookupStreetBtn').addEventListener('click', () => switchLookupLayer('street'));
-    $('lookupSatBtn').addEventListener('click', () => switchLookupLayer('satellite'));
-    $('lookupTopoBtn').addEventListener('click', () => switchLookupLayer('topo'));
     $('lookupCopyCoordsBtn').addEventListener('click', () => {
       if (currentLookupResult) {
         copyText(`${currentLookupResult.latitude}, ${currentLookupResult.longitude}`, 'Coordinates copied!');
