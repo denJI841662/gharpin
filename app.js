@@ -30,6 +30,12 @@
     digiPin: DigiPinEngine.getDigiPin(DEFAULT_LOCATION.lat, DEFAULT_LOCATION.lon),
     bounds: null,
     editingId: null,
+    isLockedExisting: false,
+    userEditedStreet: false,
+    userEditedCity: false,
+    userEditedPincode: false,
+    footprintSqM: 0,
+    footprintSqFt: 0,
     houseName: '',
     doorNo: '',
     familyName: '',
@@ -50,7 +56,9 @@
   let pickerAccuracyCircle = null;
   let pickerLayers = null;
   let landmarkLayerGroup = null;
+  let footprintLayerGroup = null;
   let landmarksVisible = false;
+  let footprintTimer = null;
 
   let lookupMap = null;
   let lookupMarker = null;
@@ -224,6 +232,10 @@
   }
 
   function goToStep(stepNum) {
+    if (state.isLockedExisting && stepNum === 1) {
+      showToast('🔒 House number is locked. Tap "+ Tag Another House" to pin a different house.');
+      return;
+    }
     if (stepNum === 3 && !validateStep2()) return;
 
     state.step = stepNum;
@@ -240,6 +252,16 @@
     if (stepNum === 2) {
       syncFormFromState();
       updateLiveCardPreview();
+      const lockBanner = $('houseLockBanner');
+      if (lockBanner) lockBanner.classList.toggle('hidden', !state.isLockedExisting);
+      const backBtn = $('btnBackToStep1');
+      if (backBtn) backBtn.classList.toggle('hidden', state.isLockedExisting);
+      const nextBtn = $('btnToStep3');
+      if (nextBtn) {
+        nextBtn.textContent = state.isLockedExisting
+          ? 'Save House Name Change ✓'
+          : tr('btnToStep3', 'Create My House Card ✓');
+      }
     }
     if (stepNum === 3) {
       syncStateFromForm();
@@ -315,6 +337,7 @@
     applyLayerMode(pickerMap, pickerLayers, 'hybrid');
 
     landmarkLayerGroup = L.layerGroup().addTo(pickerMap);
+    footprintLayerGroup = L.layerGroup().addTo(pickerMap);
 
     pickerMarker = L.marker([state.lat, state.lon], {
       draggable: true,
@@ -383,7 +406,66 @@
     if (reverseGeocode) {
       scheduleReverseGeocode(state.lat, state.lon);
     }
+    scheduleHouseFootprint(state.lat, state.lon);
     return true;
+  }
+
+  function scheduleHouseFootprint(lat, lon) {
+    const fpEl = $('liveFootprintMeta');
+    if (fpEl) fpEl.textContent = '🏡 Checking house shape & size…';
+    clearTimeout(footprintTimer);
+    footprintTimer = setTimeout(async () => {
+      if (!window.IndiaMapData || !window.IndiaMapData.fetchHouseFootprints || !pickerMap || !footprintLayerGroup) return;
+      try {
+        const { matched, nearby } = await window.IndiaMapData.fetchHouseFootprints(lat, lon, 85);
+        footprintLayerGroup.clearLayers();
+
+        // Draw nearby houses faintly so user can tap any exact rooftop shape
+        nearby.forEach((b) => {
+          const isMatch = matched && b.id === matched.id;
+          if (isMatch) return;
+          const poly = L.polygon(b.coords, {
+            color: '#ffffff',
+            weight: 1.2,
+            dashArray: '4 4',
+            fillColor: '#ffffff',
+            fillOpacity: 0.08
+          }).addTo(footprintLayerGroup);
+          poly.on('click', (ev) => {
+            if (state.isLockedExisting) return;
+            updatePickedLocation(ev.latlng.lat, ev.latlng.lng, { pan: false, reverseGeocode: true });
+          });
+        });
+
+        if (matched) {
+          state.footprintSqM = matched.areaSqM;
+          state.footprintSqFt = matched.areaSqFt;
+          const matchPoly = L.polygon(matched.coords, {
+            color: '#00e5ff',
+            weight: 3,
+            fillColor: '#00e5ff',
+            fillOpacity: 0.24
+          }).addTo(footprintLayerGroup);
+          matchPoly.bindTooltip(
+            `${matched.name ? `${matched.name} · ` : ''}~${matched.areaSqM} m² (${matched.areaSqFt.toLocaleString()} sq ft)`,
+            { sticky: true }
+          );
+          if (fpEl) {
+            fpEl.textContent = `🏡 House shape outlined: ~${matched.areaSqM} m² (~${matched.areaSqFt.toLocaleString()} sq ft)`;
+          }
+          // Pre-fill house name from OSM building name only if empty
+          if (matched.name && !state.houseName && !state.isLockedExisting && !/^\d+$/.test(matched.name)) {
+            state.houseName = matched.name;
+          }
+        } else {
+          state.footprintSqM = 0;
+          state.footprintSqFt = 0;
+          if (fpEl) fpEl.textContent = '🏡 Exact roof shape not mapped in OSM yet — showing 3.8 m × 3.8 m DIGIPIN box';
+        }
+      } catch {
+        if (fpEl) fpEl.textContent = '🏡 Showing official 3.8 m × 3.8 m DIGIPIN box';
+      }
+    }, 650);
   }
 
   function switchPickerLayer(mode) {
@@ -704,7 +786,7 @@
 
   function scheduleReverseGeocode(lat, lon) {
     const addrEl = $('liveAddressMeta');
-    if (addrEl) addrEl.textContent = '📍 Finding street & locality…';
+    if (addrEl) addrEl.textContent = '📍 Finding place & nearby city…';
     clearTimeout(reverseGeoTimer);
     reverseGeoTimer = setTimeout(async () => {
       try {
@@ -715,25 +797,44 @@
         if (!res.ok) throw new Error('Reverse geocode failed');
         const data = await res.json();
         const addr = data.address || {};
-        const road = addr.road || addr.neighbourhood || addr.suburb || addr.hamlet || '';
-        const c = addr.city || addr.town || addr.village || addr.county || addr.state_district || '';
-        const s = addr.state || '';
+
+        // Place / Village / Locality / Road
+        const road = addr.road || '';
+        const place = addr.neighbourhood || addr.suburb || addr.hamlet || addr.village || addr.residential || '';
+        const placeLine = [road, place].filter(Boolean).join(', ');
+
+        // Nearby City / Town / District / State
+        const city = addr.city || addr.town || addr.municipality || addr.county || addr.state_district || '';
+        const stateName = addr.state || '';
+        const cityLine = [city, stateName].filter(Boolean).join(', ');
         const pc = addr.postcode && /^\d{6}$/.test(addr.postcode.trim()) ? addr.postcode.trim() : '';
 
         if (addrEl) {
-          const line = [road, c, s, pc].filter(Boolean).join(', ');
-          addrEl.textContent = line ? `📍 ${line}` : '📍 Pin placed (add street/landmark in Step 2)';
+          const line = [placeLine, cityLine, pc].filter(Boolean).join(' · ');
+          addrEl.textContent = line ? `📍 ${line}` : '📍 Pin placed (add place/city in Step 2)';
         }
-        if (!state.city && (c || s)) {
-          state.city = [c, s].filter(Boolean).join(', ');
-        }
-        if (!state.pincode && pc) {
-          state.pincode = pc;
+
+        // Automatically keep place, nearby city, and PIN synced with the pin location
+        // unless the user manually typed custom overrides for this house!
+        if (!state.isLockedExisting) {
+          if (!state.userEditedStreet && placeLine) {
+            state.street = placeLine;
+          }
+          if (!state.userEditedCity && cityLine) {
+            state.city = cityLine;
+          }
+          if (!state.userEditedPincode && pc) {
+            state.pincode = pc;
+          }
+          if (state.step === 2) {
+            syncFormFromState();
+            updateLiveCardPreview();
+          }
         }
       } catch {
         if (addrEl) addrEl.textContent = '📍 Pin placed (offline mode — DIGIPIN is exact)';
       }
-    }, 550);
+    }, 500);
   }
 
   // ==================== STEP 2: FORM & PREVIEW ====================
@@ -1282,6 +1383,12 @@
 
   function resetForNewHouse() {
     state.editingId = null;
+    state.isLockedExisting = false;
+    state.userEditedStreet = false;
+    state.userEditedCity = false;
+    state.userEditedPincode = false;
+    state.footprintSqM = 0;
+    state.footprintSqFt = 0;
     state.houseName = '';
     state.doorNo = '';
     state.familyName = '';
@@ -1400,6 +1507,22 @@
         }).addTo(lookupMap);
       }
       lookupMap.setView([decoded.latitude, decoded.longitude], 18);
+    }
+
+    // Also outline exact house shape on the Find House map!
+    if (lookupMap && window.IndiaMapData && window.IndiaMapData.fetchHouseFootprints) {
+      window.IndiaMapData.fetchHouseFootprints(decoded.latitude, decoded.longitude, 70).then(({ matched }) => {
+        if (!lookupMap) return;
+        if (window._lookupFpPoly) { lookupMap.removeLayer(window._lookupFpPoly); window._lookupFpPoly = null; }
+        if (matched) {
+          window._lookupFpPoly = L.polygon(matched.coords, {
+            color: '#00e5ff',
+            weight: 3,
+            fillColor: '#00e5ff',
+            fillOpacity: 0.24
+          }).addTo(lookupMap);
+        }
+      }).catch(() => {});
     }
   }
 
@@ -1636,6 +1759,10 @@
 
   function loadHouseIntoState(house) {
     state.editingId = house.id || null;
+    state.isLockedExisting = true; // House number (DIGIPIN) & coords are permanently locked once saved!
+    state.userEditedStreet = true;
+    state.userEditedCity = true;
+    state.userEditedPincode = true;
     state.houseName = house.houseName || '';
     state.doorNo = house.doorNo || '';
     state.familyName = house.familyName || '';
@@ -1770,9 +1897,67 @@
     });
 
     $('btnCopyLivePin').addEventListener('click', () => copyText(state.digiPin, `Copied DIGIPIN: ${state.digiPin}`));
-    $('btnToStep2').addEventListener('click', () => goToStep(2));
+    $('btnToStep2').addEventListener('click', async () => {
+      if (state.isLockedExisting) {
+        goToStep(2);
+        return;
+      }
+      const normPin = DigiPinEngine.normalizeDigiPin(state.digiPin);
+      const localMatch = loadSavedHouses().find((h) => DigiPinEngine.normalizeDigiPin(h.digiPin) === normPin);
+      if (localMatch) {
+        showToast(`🔒 House ${state.digiPin} is already saved — opening Rename Mode.`);
+        loadHouseIntoState(localMatch);
+        goToStep(2);
+        return;
+      }
+      // Check live Public Directory so duplicate house numbers can NEVER be overwritten or re-saved!
+      if (window.GharPinRegistry && window.GharPinRegistry.isCloudConfigured()) {
+        const btn = $('btnToStep2');
+        const oldLabel = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Checking house number…';
+        try {
+          const existing = await window.GharPinRegistry.findByDigiPin(normPin);
+          if (existing) {
+            const isOwner = window.GharPinRegistry.hasOwnEditToken(normPin);
+            if (!isOwner) {
+              setStep1Status(
+                'error',
+                `<span>🔒</span><span>House number <strong>${escapeHtml(state.digiPin)}</strong> is permanently registered as <strong>"${escapeHtml(existing.house_name)}"</strong>. House numbers cannot be rewritten or saved again.</span>`
+              );
+              btn.disabled = false;
+              btn.textContent = oldLabel;
+              return;
+            }
+            loadHouseIntoState({
+              id: null,
+              houseName: existing.house_name,
+              doorNo: existing.door_no,
+              familyName: '',
+              street: existing.street,
+              city: existing.city,
+              pincode: existing.pincode,
+              note: existing.note,
+              lat: existing.lat,
+              lon: existing.lon,
+              digiPin: existing.digipin_formatted
+            });
+            showToast('🔒 House number locked — opening Rename Mode.');
+          }
+        } catch {
+          // Proceed cleanly if offline
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldLabel;
+        }
+      }
+      goToStep(2);
+    });
 
-    // Step 2 controls
+    // Step 2 controls — track manual edits so auto-geocode never overwrites what user typed
+    $('inputStreet').addEventListener('input', () => { state.userEditedStreet = true; });
+    $('inputCity').addEventListener('input', () => { state.userEditedCity = true; });
+    $('inputPincode').addEventListener('input', () => { state.userEditedPincode = true; });
     ['inputHouseName', 'inputDoorNo', 'inputFamilyName', 'inputStreet', 'inputCity', 'inputPincode', 'inputNote']
       .forEach((id) => {
         $(id).addEventListener('input', updateLiveCardPreview);
