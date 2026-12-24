@@ -36,6 +36,7 @@
 
       <nav class="main-nav" aria-label="Main navigation">
         <button class="nav-btn active" data-tab="tag" id="navTag">📍 Tag</button>
+        <button class="nav-btn" data-tab="grid" id="navGrid">🏘️ Grid</button>
         <button class="nav-btn" data-tab="find" id="navFind">🔎 Find</button>
         <button class="nav-btn" data-tab="saved" id="navSaved">
           💾 Saved <span class="nav-badge" id="savedCountBadge">0</span>
@@ -291,6 +292,65 @@
           <button id="btnCopyAddress"></button>
           <button id="btnCopyShareLink"></button>
           <button id="btnSaveHouse"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================= TAB: NEIGHBORHOOD STREET-NUMBER GRID ========================= -->
+    <section id="tab-grid" class="hidden">
+      <div class="card" style="padding:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <div>
+            <h2 style="margin:0; font-size:1.18rem; color:var(--navy);">Neighborhood Number Map</h2>
+            <div style="font-size:0.78rem; color:var(--muted);" id="gridStatusText">Shaded house blocks auto-numbered even/odd like US &amp; Europe</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" id="btnGridRefresh" title="Scan visible area">↻ Scan Area</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnGridExportGeo" title="Export GeoJSON for Municipal GIS">⬇ GIS</button>
+          </div>
+        </div>
+
+        <div class="grid-controls-bar">
+          <div class="grid-mode-pills" role="group" aria-label="Label mode">
+            <button type="button" class="grid-pill-btn active" data-grid-label="number">102, 104</button>
+            <button type="button" class="grid-pill-btn" data-grid-label="digipin">DIGIPIN</button>
+            <button type="button" class="grid-pill-btn" data-grid-label="name">Name</button>
+          </div>
+          <div class="grid-start-wrap">
+            <label for="gridStartNum">Start #</label>
+            <input type="number" id="gridStartNum" class="grid-start-input" value="100" min="0" max="99999" />
+          </div>
+        </div>
+
+        <div class="grid-map-shell">
+          <div id="gridMap" class="grid-map-canvas"></div>
+          <div class="map-float-br">
+            <button type="button" class="fab-gps" id="btnGridGps">📡 My Street</button>
+          </div>
+        </div>
+
+        <div class="grid-legend">
+          <span><span class="legend-dot" style="background:#265493;border:1px solid #4e80c8;"></span>House block</span>
+          <span><span class="legend-dot" style="background:#0d9488;border:1px solid #5eead4;"></span>Registered in GharPin</span>
+          <span><span class="legend-dot" style="background:#f59e0b;"></span>Selected</span>
+        </div>
+
+        <!-- Tap-a-House Sheet Card -->
+        <div id="gridHouseSheet" class="grid-sheet-card hidden">
+          <div class="grid-sheet-top">
+            <div style="min-width:0;">
+              <span class="grid-sheet-num" id="gridSheetNum">#102</span>
+              <h3 class="grid-sheet-title" id="gridSheetTitle">House Block</h3>
+              <div class="grid-sheet-sub" id="gridSheetPlus">—</div>
+              <div class="grid-sheet-sub" id="gridSheetPin" style="font-family:var(--font-mono);color:#5eead4;">—</div>
+            </div>
+            <button type="button" class="lang-close-btn" id="btnCloseGridSheet" aria-label="Close">✕</button>
+          </div>
+          <div class="grid-sheet-sub" id="gridSheetArea" style="margin-bottom:12px;">—</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" style="flex:1;" id="btnGridTagSelected">🏷️ Name &amp; Register</button>
+            <a id="btnGridNavSelected" href="#" target="_blank" rel="noopener" class="btn btn-blue btn-sm" style="flex:1;">🧭 Navigate</a>
+          </div>
         </div>
       </div>
     </section>
