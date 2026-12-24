@@ -68,6 +68,15 @@
   let lookupLayers = null;
   let currentLookupResult = null;
 
+  // Neighborhood Dark-Navy Street-Number Grid State
+  let gridMap = null;
+  let gridLayerGroup = null;
+  let gridBuildings = [];
+  let gridLabelMode = 'number'; // 'number' | 'digipin' | 'name'
+  let gridSelectedId = null;
+  let gridSelectedHouse = null;
+  let gridRegistryByPin = new Map();
+
   let toastTimer = null;
   let reverseGeoTimer = null;
 
@@ -217,14 +226,24 @@
   // ==================== TABS & STEPS ====================
   function switchTab(tabName) {
     state.activeTab = tabName;
-    ['tag', 'find', 'saved'].forEach((name) => {
-      $(`tab-${name}`).classList.toggle('hidden', name !== tabName);
+    ['tag', 'grid', 'find', 'saved'].forEach((name) => {
+      const sec = $(`tab-${name}`);
+      if (sec) sec.classList.toggle('hidden', name !== tabName);
       const navBtn = document.querySelector(`.nav-btn[data-tab="${name}"]`);
       if (navBtn) navBtn.classList.toggle('active', name === tabName);
     });
 
     if (tabName === 'tag' && state.step === 1 && pickerMap) {
       setTimeout(() => pickerMap.invalidateSize(), 60);
+    }
+    if (tabName === 'grid') {
+      initGridMap();
+      setTimeout(() => {
+        if (gridMap) {
+          gridMap.invalidateSize();
+          if (!gridBuildings.length) scanNeighborhoodGrid();
+        }
+      }, 80);
     }
     if (tabName === 'find') {
       initLookupMap();
@@ -1512,6 +1531,216 @@
     goToStep(1);
   }
 
+  // ==================== NEIGHBORHOOD DARK-NAVY STREET-NUMBER GRID ====================
+  function initGridMap() {
+    if (gridMap || typeof L === 'undefined') return;
+    gridMap = L.map('gridMap', { zoomControl: true, maxZoom: 21 }).setView([state.lat, state.lon], 18);
+    L.tileLayer(TILE_STREET_OSM, {
+      attribution: ATTR_STREET,
+      maxNativeZoom: 19,
+      maxZoom: 21,
+      className: 'grid-dark-tiles'
+    }).addTo(gridMap);
+    gridLayerGroup = L.layerGroup().addTo(gridMap);
+  }
+
+  /**
+   * Automatic US/European-style sequential Even/Odd numbering along the
+   * dominant orientation of the visible neighborhood street!
+   */
+  function assignSequentialStreetNumbers(buildings, baseStart) {
+    if (!buildings.length) return [];
+    const start = Math.max(0, Math.floor(Number(baseStart) || 100));
+    const evenBase = start % 2 === 0 ? start : start + 1;
+    const oddBase = start % 2 === 1 ? start : start + 1;
+
+    // Mean center & bounding spread to pick dominant road axis (E-W vs N-S)
+    const lats = buildings.map((b) => b.center[0]);
+    const lons = buildings.map((b) => b.center[1]);
+    const latSpan = (Math.max(...lats) - Math.min(...lats)) * 111320;
+    const lonSpan = (Math.max(...lons) - Math.min(...lons)) * 111320 * Math.cos((lats[0] * Math.PI) / 180);
+    const meanLat = lats.reduce((a, b) => a + b, 0) / lats.length;
+    const meanLon = lons.reduce((a, b) => a + b, 0) / lons.length;
+
+    const alongEW = lonSpan >= latSpan;
+    const sideA = []; // even side (north / west)
+    const sideB = []; // odd side (south / east)
+
+    buildings.forEach((b) => {
+      const cLat = b.center[0], cLon = b.center[1];
+      if (alongEW) {
+        (cLat >= meanLat ? sideA : sideB).push(b);
+      } else {
+        (cLon <= meanLon ? sideA : sideB).push(b);
+      }
+    });
+
+    // Sort sequentially down the street
+    sideA.sort((a, b) => alongEW ? (a.center[1] - b.center[1]) : (a.center[0] - b.center[0]));
+    sideB.sort((a, b) => alongEW ? (a.center[1] - b.center[1]) : (a.center[0] - b.center[0]));
+
+    sideA.forEach((b, i) => { b.streetNum = evenBase + i * 2; b.streetSide = 'even'; });
+    sideB.forEach((b, i) => { b.streetNum = oddBase + i * 2; b.streetSide = 'odd'; });
+
+    // Attach official DIGIPIN + Plus Code to every house block
+    return buildings.map((b) => {
+      const digi = DigiPinEngine.getDigiPin(b.center[0], b.center[1]);
+      const rawPin = DigiPinEngine.normalizeDigiPin(digi);
+      const plus = window.PlusCodeEngine ? window.PlusCodeEngine.formatPlusAddress(b.center[0], b.center[1], state.city) : { full: '', short: '', display: '' };
+      return { ...b, digiPin: digi, rawPin, plusCode: plus.full, plusShort: plus.short, plusDisplay: plus.display };
+    });
+  }
+
+  async function scanNeighborhoodGrid() {
+    initGridMap();
+    if (!gridMap || !window.IndiaMapData) return;
+    const status = $('gridStatusText');
+    const btn = $('btnGridRefresh');
+    if (btn) { btn.disabled = true; btn.textContent = 'Scanning…'; }
+    if (status) status.textContent = 'Loading real house shapes for this street…';
+
+    try {
+      const center = gridMap.getCenter();
+      // Pull any locally saved houses + live Public Directory houses to highlight registered roofs
+      gridRegistryByPin = new Map();
+      loadSavedHouses().forEach((h) => {
+        gridRegistryByPin.set(DigiPinEngine.normalizeDigiPin(h.digiPin), {
+          house_name: h.houseName,
+          digipin_formatted: h.digiPin,
+          source: 'Saved'
+        });
+      });
+
+      const { nearby } = await window.IndiaMapData.fetchHouseFootprints(center.lat, center.lng, 160);
+      const startNum = $('gridStartNum') ? Number($('gridStartNum').value) : 100;
+      gridBuildings = assignSequentialStreetNumbers(nearby, startNum);
+
+      // Enrich matching buildings with live Public Directory names (parallel fast lookup on first 15)
+      if (window.GharPinRegistry && window.GharPinRegistry.isCloudConfigured() && gridBuildings.length) {
+        try {
+          const resp = await window.GharPinRegistry.searchPublicHouses(state.city || '');
+          (resp.results || []).forEach((r) => {
+            gridRegistryByPin.set(r.digipin, { ...r, source: 'Public' });
+          });
+        } catch {
+          // keep local matches
+        }
+      }
+
+      renderNeighborhoodGrid();
+      if (status) {
+        status.textContent = gridBuildings.length
+          ? `${gridBuildings.length} house blocks mapped & numbered · tap any roof!`
+          : 'No traced buildings here yet — pan to a town/neighborhood or zoom out & tap Scan Area.';
+      }
+    } catch {
+      if (status) status.textContent = 'Could not load map blocks right now — check internet and tap Scan Area.';
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '↻ Scan Area'; }
+    }
+  }
+
+  function renderNeighborhoodGrid() {
+    if (!gridMap || !gridLayerGroup) return;
+    gridLayerGroup.clearLayers();
+    const startNum = $('gridStartNum') ? Number($('gridStartNum').value) : 100;
+    gridBuildings = assignSequentialStreetNumbers(gridBuildings, startNum);
+
+    gridBuildings.forEach((b) => {
+      const reg = gridRegistryByPin.get(b.rawPin) || null;
+      const isSelected = gridSelectedId === b.id;
+
+      // Exact US/EU Google-Maps dark-navy blue polygon styling!
+      const fillColor = isSelected ? '#f59e0b' : (reg ? '#0d9488' : '#1f4d87');
+      const strokeColor = isSelected ? '#fef3c7' : (reg ? '#5eead4' : '#4a80c4');
+
+      const poly = L.polygon(b.coords, {
+        color: strokeColor,
+        weight: isSelected ? 2.8 : 1.4,
+        fillColor,
+        fillOpacity: isSelected ? 0.78 : (reg ? 0.72 : 0.68)
+      }).addTo(gridLayerGroup);
+
+      poly.on('click', () => openGridHouseSheet(b, reg));
+
+      // Decide label text right on top of the roof
+      let labelText = String(b.streetNum);
+      if (gridLabelMode === 'digipin') {
+        labelText = b.rawPin.slice(-4);
+      } else if (gridLabelMode === 'name') {
+        labelText = (reg && reg.house_name) || b.name || String(b.streetNum);
+        if (labelText.length > 14) labelText = labelText.slice(0, 12) + '…';
+      }
+
+      const labelIcon = L.divIcon({
+        className: `grid-roof-label${reg ? ' is-registered' : ''}`,
+        html: `<span>${escapeHtml(labelText)}</span>`,
+        iconSize: [70, 18],
+        iconAnchor: [35, 9]
+      });
+      L.marker(b.center, { icon: labelIcon, interactive: false }).addTo(gridLayerGroup);
+    });
+  }
+
+  function openGridHouseSheet(b, reg) {
+    gridSelectedId = b.id;
+    gridSelectedHouse = { b, reg };
+    renderNeighborhoodGrid();
+
+    const sheet = $('gridHouseSheet');
+    $('gridSheetNum').textContent = `#${b.streetNum} (${b.streetSide})`;
+    $('gridSheetTitle').textContent = (reg && reg.house_name) || b.name || `House Block #${b.streetNum}`;
+    $('gridSheetPlus').textContent = `Plus Code: ${b.plusDisplay || b.plusCode}`;
+    $('gridSheetPin').textContent = `India Post DIGIPIN: ${b.digiPin}`;
+    $('gridSheetArea').textContent = `Roof size: ~${b.areaSqM} m² (~${b.areaSqFt.toLocaleString()} sq ft)` +
+      (reg ? `  •  ✓ Registered in GharPin` : '');
+    $('btnGridNavSelected').href = DigiPinEngine.getGoogleMapsDirectionsUrl(b.center[0], b.center[1]);
+    $('btnGridTagSelected').textContent = reg ? '✏️ Rename / View Card' : '🏷️ Name & Register';
+    sheet.classList.remove('hidden');
+  }
+
+  function exportGridGeoJson() {
+    if (!gridBuildings.length) {
+      showToast('Scan a neighborhood first to export GIS data.');
+      return;
+    }
+    const geo = {
+      type: 'FeatureCollection',
+      name: 'GharPin_Neighborhood_Grid',
+      features: gridBuildings.map((b) => {
+        const reg = gridRegistryByPin.get(b.rawPin) || null;
+        const ring = b.coords.map(([lat, lon]) => [lon, lat]);
+        ring.push(ring[0]);
+        return {
+          type: 'Feature',
+          properties: {
+            street_number: b.streetNum,
+            side: b.streetSide,
+            house_name: (reg && reg.house_name) || b.name || '',
+            digipin: b.digiPin,
+            plus_code: b.plusCode,
+            area_sqm: b.areaSqM
+          },
+          geometry: { type: 'Polygon', coordinates: [ring] }
+        };
+      })
+    };
+    const json = JSON.stringify(geo, null, 2);
+    const fileName = `gharpin-grid-${new Date().toISOString().slice(0, 10)}.geojson`;
+    if (window.AndroidBridge && window.AndroidBridge.saveTextBackup) {
+      window.AndroidBridge.saveTextBackup(json, fileName);
+      return;
+    }
+    const blob = new Blob([json], { type: 'application/geo+json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Exported Neighborhood GIS GeoJSON!');
+  }
+
   // ==================== TAB 2: FIND A HOUSE (LOOKUP) ====================
   function initLookupMap() {
     if (lookupMap || typeof L === 'undefined') return;
@@ -2203,6 +2432,63 @@
 
     // Tab 2 Lookup controls
     $('btnLookup').addEventListener('click', runLookup);
+
+    // Neighborhood Street-Number Grid controls
+    $('btnGridRefresh').addEventListener('click', scanNeighborhoodGrid);
+    $('btnGridExportGeo').addEventListener('click', exportGridGeoJson);
+    $('btnGridGps').addEventListener('click', () => {
+      initGridMap();
+      if (gridMap) {
+        gridMap.setView([state.lat, state.lon], 18);
+        scanNeighborhoodGrid();
+      }
+    });
+    $('gridStartNum').addEventListener('input', () => {
+      if (gridBuildings.length) renderNeighborhoodGrid();
+    });
+    document.querySelectorAll('[data-grid-label]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        gridLabelMode = btn.dataset.gridLabel;
+        document.querySelectorAll('[data-grid-label]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderNeighborhoodGrid();
+      });
+    });
+    $('btnCloseGridSheet').addEventListener('click', () => {
+      gridSelectedId = null;
+      $('gridHouseSheet').classList.add('hidden');
+      renderNeighborhoodGrid();
+    });
+    $('btnGridTagSelected').addEventListener('click', () => {
+      if (!gridSelectedHouse) return;
+      const { b, reg } = gridSelectedHouse;
+      state.customOutline = b.coords;
+      state.footprintSqM = b.areaSqM;
+      state.footprintSqFt = b.areaSqFt;
+      if (reg) {
+        loadHouseIntoState({
+          id: null,
+          houseName: reg.house_name,
+          doorNo: reg.door_no || String(b.streetNum),
+          familyName: '',
+          street: reg.street || '',
+          city: reg.city || state.city,
+          pincode: reg.pincode || state.pincode,
+          note: reg.note || '',
+          lat: b.center[0],
+          lon: b.center[1],
+          digiPin: b.digiPin,
+          customOutline: b.coords
+        });
+      } else {
+        state.isLockedExisting = false;
+        state.editingId = null;
+        state.doorNo = `#${b.streetNum}`;
+        state.houseName = b.name || '';
+        updatePickedLocation(b.center[0], b.center[1], { pan: true, zoom: 18, reverseGeocode: true });
+      }
+      switchTab('tag');
+      goToStep(2);
+    });
     $('lookupInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
