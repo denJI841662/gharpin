@@ -156,67 +156,59 @@
   }
 
   /**
-   * Fetch nearby real landmarks around (lat, lon) using OpenStreetMap Overpass API.
+   * Fetch nearby real landmarks around (lat, lon) using fast direct OSM v0.6 API.
+   * (Replaces overloaded Overpass mirrors that frequently return 502/504.)
    */
-  async function fetchNearbyLandmarks(lat, lon, radiusMeters = 700) {
-    const query = `[out:json][timeout:12];
-(
-  node["amenity"~"^(place_of_worship|school|college|hospital|clinic|pharmacy|post_office|bank|atm|fuel|bus_station|police|restaurant)$"](around:${radiusMeters},${lat},${lon});
-  node["railway"="station"](around:${Math.min(radiusMeters * 2, 1500)},${lat},${lon});
-  node["highway"="bus_stop"](around:${radiusMeters},${lat},${lon});
-);
-out body 40;`;
+  async function fetchNearbyLandmarks(lat, lon, radiusMeters = 350) {
+    const dLat = Math.min(radiusMeters / 111320, 0.004);
+    const dLon = Math.min(radiusMeters / (111320 * Math.cos((lat * Math.PI) / 180)), 0.004);
+    const bbox = `${(lon - dLon).toFixed(6)},${(lat - dLat).toFixed(6)},${(lon + dLon).toFixed(6)},${(lat + dLat).toFixed(6)}`;
 
-    const endpoints = [
-      'https://overpass-api.de/api/interpreter',
-      'https://overpass.kumi.systems/api/interpreter'
-    ];
+    const iconMap = {
+      place_of_worship: '🛕',
+      school: '🏫',
+      college: '🎓',
+      hospital: '🏥',
+      clinic: '🏥',
+      pharmacy: '💊',
+      post_office: '📮',
+      bank: '🏦',
+      atm: '🏧',
+      fuel: '⛽',
+      bus_station: '🚌',
+      bus: '🚌',
+      train: '🚉',
+      police: '👮',
+      restaurant: '🍽️'
+    };
 
-    for (const url of endpoints) {
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `data=${encodeURIComponent(query)}`
-        });
-        if (!res.ok) continue;
+    try {
+      const res = await fetch(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${bbox}`, {
+        headers: { Accept: 'application/json' }
+      });
+      if (res.ok) {
         const json = await res.json();
-        const elements = json.elements || [];
-        return elements
-          .filter((el) => el.lat && el.lon && el.tags)
-          .map((el) => {
-            const t = el.tags;
-            const kind = t.amenity || (t.railway ? 'train' : (t.highway === 'bus_stop' ? 'bus' : 'place'));
-            const iconMap = {
-              place_of_worship: '🛕',
-              school: '🏫',
-              college: '🎓',
-              hospital: '🏥',
-              clinic: '🏥',
-              pharmacy: '💊',
-              post_office: '📮',
-              bank: '🏦',
-              atm: '🏧',
-              fuel: '⛽',
-              bus_station: '🚌',
-              bus: '🚌',
-              train: '🚉',
-              police: '👮',
-              restaurant: '🍽️'
-            };
-            const name = t.name || t['name:en'] || kind.replace(/_/g, ' ');
-            return {
-              id: el.id,
-              name,
-              kind: kind.replace(/_/g, ' '),
-              icon: iconMap[kind] || '📍',
-              lat: el.lat,
-              lon: el.lon
-            };
+        const nodes = json.elements || [];
+        const landmarks = [];
+        for (const el of nodes) {
+          if (el.type !== 'node' || !el.tags) continue;
+          const t = el.tags;
+          const kind = t.amenity || (t.railway === 'station' ? 'train' : (t.highway === 'bus_stop' ? 'bus' : null));
+          if (!kind || !iconMap[kind]) continue;
+          landmarks.push({
+            id: el.id,
+            name: t.name || t['name:en'] || kind.replace(/_/g, ' '),
+            kind: kind.replace(/_/g, ' '),
+            icon: iconMap[kind] || '📍',
+            lat: el.lat,
+            lon: el.lon
           });
-      } catch {
-        // try next mirror
+          if (landmarks.length >= 40) break;
+        }
+        return landmarks;
       }
+    } catch {
+      // fall through
     }
     return [];
   }
@@ -256,62 +248,76 @@ out body 40;`;
   }
 
   /**
-   * Fetch real building footprint outlines around (lat, lon) from OpenStreetMap Overpass.
+   * Fetch real building footprint outlines around (lat, lon) using fast direct
+   * OpenStreetMap v0.6 map.json API (reliable HTTP 200, avoids Overpass 502/504).
    * Returns { matched: building|null, nearby: building[] } with exact shape & area.
    */
-  async function fetchHouseFootprints(lat, lon, radiusMeters = 85) {
-    const query = `[out:json][timeout:10];
-way["building"](around:${radiusMeters},${lat},${lon});
-out geom 60;`;
+  async function fetchHouseFootprints(lat, lon, radiusMeters = 100) {
+    const dLat = radiusMeters / 111320;
+    const dLon = radiusMeters / (111320 * Math.cos((lat * Math.PI) / 180));
+    const bbox = `${(lon - dLon).toFixed(6)},${(lat - dLat).toFixed(6)},${(lon + dLon).toFixed(6)},${(lat + dLat).toFixed(6)}`;
 
-    const endpoints = [
-      'https://overpass-api.de/api/interpreter',
-      'https://overpass.kumi.systems/api/interpreter'
-    ];
-
-    for (const url of endpoints) {
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `data=${encodeURIComponent(query)}`
-        });
-        if (!res.ok) continue;
+    try {
+      const res = await fetch(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${bbox}`, {
+        headers: { Accept: 'application/json' }
+      });
+      if (res.ok) {
         const json = await res.json();
-        const buildings = (json.elements || [])
-          .filter((el) => el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 3)
-          .map((el) => {
-            const coords = el.geometry.map((pt) => [pt.lat, pt.lon]);
-            const areaSqM = Math.round(polygonAreaSqMeters(coords));
-            const areaSqFt = Math.round(areaSqM * 10.7639);
-            const name = (el.tags && (el.tags.name || el.tags['addr:housename'] || el.tags['addr:housenumber'])) || '';
-            const cLat = coords.reduce((s, p) => s + p[0], 0) / coords.length;
-            const cLon = coords.reduce((s, p) => s + p[1], 0) / coords.length;
-            const dLat = (cLat - lat) * 111320;
-            const dLon = (cLon - lon) * 111320 * Math.cos((lat * Math.PI) / 180);
-            const distM = Math.sqrt(dLat * dLat + dLon * dLon);
-            return {
-              id: el.id,
-              name,
-              buildingType: (el.tags && el.tags.building) || 'house',
-              coords,
-              areaSqM,
-              areaSqFt,
-              center: [cLat, cLon],
-              distM
-            };
-          });
+        const elements = json.elements || [];
 
-        // Match exact building under pin first, or closest within 16 meters
+        // Index all nodes by ID for fast polygon reconstruction
+        const nodeMap = new Map();
+        for (const el of elements) {
+          if (el.type === 'node') {
+            nodeMap.set(el.id, [el.lat, el.lon]);
+          }
+        }
+
+        const buildings = [];
+        for (const el of elements) {
+          if (el.type !== 'way' || !el.tags || !el.tags.building || !Array.isArray(el.nodes)) continue;
+          const coords = [];
+          for (const nid of el.nodes) {
+            const pt = nodeMap.get(nid);
+            if (pt) coords.push(pt);
+          }
+          if (coords.length < 3) continue;
+
+          // Remove duplicate closing point for clean area calc if present
+          const first = coords[0];
+          const last = coords[coords.length - 1];
+          const ring = (first[0] === last[0] && first[1] === last[1]) ? coords.slice(0, -1) : coords;
+          if (ring.length < 3) continue;
+
+          const areaSqM = Math.round(polygonAreaSqMeters(ring));
+          const areaSqFt = Math.round(areaSqM * 10.7639);
+          const name = el.tags.name || el.tags['addr:housename'] || el.tags['addr:housenumber'] || '';
+          const cLat = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+          const cLon = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+          const dy = (cLat - lat) * 111320;
+          const dx = (cLon - lon) * 111320 * Math.cos((lat * Math.PI) / 180);
+          buildings.push({
+            id: el.id,
+            name,
+            buildingType: el.tags.building || 'house',
+            coords: ring,
+            areaSqM,
+            areaSqFt,
+            center: [cLat, cLon],
+            distM: Math.sqrt(dx * dx + dy * dy)
+          });
+        }
+
+        // Exact point-in-polygon match first, then closest within 24 meters
         let matched = buildings.find((b) => pointInPolygon(lat, lon, b.coords)) || null;
-        if (!matched) {
+        if (!matched && buildings.length) {
           const sorted = buildings.slice().sort((a, b) => a.distM - b.distM);
-          if (sorted.length && sorted[0].distM <= 16) matched = sorted[0];
+          if (sorted[0].distM <= 24) matched = sorted[0];
         }
         return { matched, nearby: buildings };
-      } catch {
-        // try next mirror
       }
+    } catch {
+      // fall through
     }
     return { matched: null, nearby: [] };
   }
