@@ -302,10 +302,15 @@
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
           <div>
             <h2 style="margin:0; font-size:1.18rem; color:var(--navy);">Neighborhood Number Map</h2>
-            <div style="font-size:0.78rem; color:var(--muted);" id="gridStatusText">Shaded house blocks auto-numbered even/odd like US &amp; Europe</div>
+            <div style="font-size:0.78rem; color:var(--muted);" id="gridStatusText">Google Dark Roads + auto even/odd house numbering</div>
           </div>
-          <div style="display:flex; gap:6px;">
-            <button type="button" class="btn btn-outline btn-sm" id="btnGridRefresh" title="Scan visible area">↻ Scan Area</button>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="btnGridRefresh" title="Scan visible area">↻ Scan</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnGridAddMode" title="Tap any roof to add a numbered block">+ Roof</button>
+            <label class="btn btn-ghost btn-sm" style="cursor:pointer;" title="Import Google Open Buildings / Panchayat GeoJSON">
+              📂 Load
+              <input type="file" id="gridImportGeoInput" accept=".geojson,.json,application/json,application/geo+json" class="hidden" />
+            </label>
             <button type="button" class="btn btn-ghost btn-sm" id="btnGridExportGeo" title="Export GeoJSON for Municipal GIS">⬇ GIS</button>
           </div>
         </div>
@@ -323,6 +328,11 @@
         </div>
 
         <div class="grid-map-shell">
+          <div class="map-float-tr">
+            <button type="button" class="pill-toggle active" data-grid-base="gdark">Dark Roads</button>
+            <button type="button" class="pill-toggle" data-grid-base="gsat">Satellite</button>
+            <button type="button" class="pill-toggle" data-grid-base="osmdark">OSM</button>
+          </div>
           <div id="gridMap" class="grid-map-canvas"></div>
           <div class="map-float-br">
             <button type="button" class="fab-gps" id="btnGridGps">📡 My Street</button>
