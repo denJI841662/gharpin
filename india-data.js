@@ -221,10 +221,108 @@ out body 40;`;
     return [];
   }
 
+  /**
+   * Ray-casting point-in-polygon check for matching a pin to its exact building footprint.
+   */
+  function pointInPolygon(lat, lon, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const yi = ring[i][0], xi = ring[i][1];
+      const yj = ring[j][0], xj = ring[j][1];
+      const intersect = ((yi > lat) !== (yj > lat)) &&
+        (lon < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-12) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  /**
+   * Compute approximate polygon area in square meters using local equirectangular projection.
+   */
+  function polygonAreaSqMeters(ring) {
+    if (!ring || ring.length < 3) return 0;
+    const refLat = ring[0][0];
+    const mLat = 111320;
+    const mLon = 111320 * Math.cos((refLat * Math.PI) / 180);
+    let area = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const [lat1, lon1] = ring[i];
+      const [lat2, lon2] = ring[(i + 1) % ring.length];
+      const x1 = lon1 * mLon, y1 = lat1 * mLat;
+      const x2 = lon2 * mLon, y2 = lat2 * mLat;
+      area += (x1 * y2 - x2 * y1);
+    }
+    return Math.abs(area) / 2;
+  }
+
+  /**
+   * Fetch real building footprint outlines around (lat, lon) from OpenStreetMap Overpass.
+   * Returns { matched: building|null, nearby: building[] } with exact shape & area.
+   */
+  async function fetchHouseFootprints(lat, lon, radiusMeters = 85) {
+    const query = `[out:json][timeout:10];
+way["building"](around:${radiusMeters},${lat},${lon});
+out geom 60;`;
+
+    const endpoints = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter'
+    ];
+
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(query)}`
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const buildings = (json.elements || [])
+          .filter((el) => el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 3)
+          .map((el) => {
+            const coords = el.geometry.map((pt) => [pt.lat, pt.lon]);
+            const areaSqM = Math.round(polygonAreaSqMeters(coords));
+            const areaSqFt = Math.round(areaSqM * 10.7639);
+            const name = (el.tags && (el.tags.name || el.tags['addr:housename'] || el.tags['addr:housenumber'])) || '';
+            const cLat = coords.reduce((s, p) => s + p[0], 0) / coords.length;
+            const cLon = coords.reduce((s, p) => s + p[1], 0) / coords.length;
+            const dLat = (cLat - lat) * 111320;
+            const dLon = (cLon - lon) * 111320 * Math.cos((lat * Math.PI) / 180);
+            const distM = Math.sqrt(dLat * dLat + dLon * dLon);
+            return {
+              id: el.id,
+              name,
+              buildingType: (el.tags && el.tags.building) || 'house',
+              coords,
+              areaSqM,
+              areaSqFt,
+              center: [cLat, cLon],
+              distM
+            };
+          });
+
+        // Match exact building under pin first, or closest within 16 meters
+        let matched = buildings.find((b) => pointInPolygon(lat, lon, b.coords)) || null;
+        if (!matched) {
+          const sorted = buildings.slice().sort((a, b) => a.distM - b.distM);
+          if (sorted.length && sorted[0].distM <= 16) matched = sorted[0];
+        }
+        return { matched, nearby: buildings };
+      } catch {
+        // try next mirror
+      }
+    }
+    return { matched: null, nearby: [] };
+  }
+
   global.IndiaMapData = {
     INDIA_PLACES,
     searchOfflinePlaces,
     lookupIndianPinCode,
-    fetchNearbyLandmarks
+    fetchNearbyLandmarks,
+    fetchHouseFootprints,
+    pointInPolygon,
+    polygonAreaSqMeters
   };
 })(typeof window !== 'undefined' ? window : globalThis);
