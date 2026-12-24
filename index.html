@@ -147,8 +147,17 @@
               <button class="layer-btn" data-layer="topo" id="layerTopoBtn">Topo</button>
             </div>
             <button type="button" class="map-tool-btn" id="btnToggleLandmarks">🏪 Nearby Landmarks</button>
+            <button type="button" class="map-tool-btn" id="btnDrawRoof">✏️ Outline Roof</button>
           </div>
           <div id="pickerMap" class="map-canvas"></div>
+          <div id="roofDrawBar" class="hidden" style="background:#0e7490;color:#fff;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.78rem;font-weight:700;">
+            <span id="roofDrawHint">Tap 3+ corners of your house roof on the map</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" id="btnRoofUndo" style="min-height:30px;padding:3px 9px;">Undo</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnRoofClear" style="min-height:30px;padding:3px 9px;">Clear</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnRoofDone" style="min-height:30px;padding:3px 10px;">Done ✓</button>
+            </div>
+          </div>
           <div class="map-tip-bar" id="mapTip">Tap map or drag pin onto your gate (~4 m accuracy)</div>
         </div>
 
