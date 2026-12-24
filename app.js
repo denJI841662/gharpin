@@ -70,11 +70,15 @@
 
   // Neighborhood Dark-Navy Street-Number Grid State
   const GRID_CUSTOM_KEY = 'gharpin_grid_manual_blocks_v1';
+  const GRID_STREET_KEY = 'gharpin_grid_street_name_v1';
+  const GRID_CUSTOM_NUMS_KEY = 'gharpin_grid_custom_nums_v1';
   let gridMap = null;
   let gridLayerGroup = null;
   let gridBaseLayers = null;
   let gridBuildings = [];
   let gridCustomBlocks = [];
+  let gridCustomNums = {}; // { rawDigiPinOrId: "14A" }
+  let gridStreetName = '';
   let gridLabelMode = 'number'; // 'number' | 'digipin' | 'name'
   let gridAddMode = false;
   let gridSelectedId = null;
@@ -1560,9 +1564,26 @@
     ];
   }
 
+  function loadCustomGridNums() {
+    try { return JSON.parse(localStorage.getItem(GRID_CUSTOM_NUMS_KEY) || '{}') || {}; } catch { return {}; }
+  }
+  function saveCustomGridNums(obj) {
+    try { localStorage.setItem(GRID_CUSTOM_NUMS_KEY, JSON.stringify(obj)); } catch { /* ignore */ }
+  }
+  function loadGridStreetName() {
+    try { return localStorage.getItem(GRID_STREET_KEY) || ''; } catch { return ''; }
+  }
+  function saveGridStreetName(val) {
+    gridStreetName = String(val || '').trim();
+    try { localStorage.setItem(GRID_STREET_KEY, gridStreetName); } catch { /* ignore */ }
+  }
+
   function initGridMap() {
     if (gridMap || typeof L === 'undefined') return;
     gridCustomBlocks = loadCustomGridBlocks();
+    gridCustomNums = loadCustomGridNums();
+    gridStreetName = loadGridStreetName() || state.street || '';
+    if ($('gridStreetNameInput')) $('gridStreetNameInput').value = gridStreetName;
     gridMap = L.map('gridMap', { zoomControl: true, maxZoom: 21 }).setView([state.lat, state.lon], 19);
 
     // 3 rich backgrounds inside Grid: Google Dark Roads (default!), Google Satellite, and OSM Dark
@@ -1590,11 +1611,22 @@
     gdark.addTo(gridMap);
     gridLayerGroup = L.layerGroup().addTo(gridMap);
 
-    // Tap anywhere when "+ Roof" mode is ON to drop a shaded blue numbered house block!
+    // Tap anywhere when "+ Roof" mode is ON to drop a shaded blue numbered house block —
+    // blocks accidental double-taps / overlapping stacks within 8 meters!
     gridMap.on('click', (e) => {
       if (!gridAddMode) return;
       const lat = Number(e.latlng.lat.toFixed(6));
       const lon = Number(e.latlng.lng.toFixed(6));
+
+      // Check if user tapped an existing box (< 8m away) -> select it instead of stacking duplicates!
+      const tooClose = gridBuildings.find((b) => distanceMeters(lat, lon, b.center[0], b.center[1]) < 8);
+      if (tooClose) {
+        const reg = gridRegistryByPin.get(tooClose.rawPin) || null;
+        openGridHouseSheet(tooClose, reg);
+        showToast('Selected existing house block (no duplicate added).');
+        return;
+      }
+
       const coords = makeBoxPolygon(lat, lon, 5.5);
       const block = {
         id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1787,6 +1819,8 @@
     gridBuildings.forEach((b) => {
       const reg = gridRegistryByPin.get(b.rawPin) || null;
       const isSelected = gridSelectedId === b.id;
+      const customNum = gridCustomNums[b.rawPin] || gridCustomNums[b.id] || '';
+      const displayNum = customNum || String(b.streetNum);
 
       // Exact US/EU Google-Maps dark-navy blue polygon styling!
       const fillColor = isSelected ? '#f59e0b' : (reg ? '#0d9488' : '#1f4d87');
@@ -1799,22 +1833,25 @@
         fillOpacity: isSelected ? 0.78 : (reg ? 0.72 : 0.68)
       }).addTo(gridLayerGroup);
 
-      poly.on('click', () => openGridHouseSheet(b, reg));
+      poly.on('click', (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        openGridHouseSheet(b, reg);
+      });
 
       // Decide label text right on top of the roof
-      let labelText = String(b.streetNum);
+      let labelText = displayNum;
       if (gridLabelMode === 'digipin') {
         labelText = b.rawPin.slice(-4);
       } else if (gridLabelMode === 'name') {
-        labelText = (reg && reg.house_name) || b.name || String(b.streetNum);
+        labelText = (reg && reg.house_name) || b.name || displayNum;
         if (labelText.length > 14) labelText = labelText.slice(0, 12) + '…';
       }
 
       const labelIcon = L.divIcon({
-        className: `grid-roof-label${reg ? ' is-registered' : ''}`,
+        className: `grid-roof-label${reg ? ' is-registered' : ''}${customNum ? ' is-custom' : ''}`,
         html: `<span>${escapeHtml(labelText)}</span>`,
-        iconSize: [70, 18],
-        iconAnchor: [35, 9]
+        iconSize: [48, 18],
+        iconAnchor: [24, 9]
       });
       L.marker(b.center, { icon: labelIcon, interactive: false }).addTo(gridLayerGroup);
     });
@@ -1825,9 +1862,16 @@
     gridSelectedHouse = { b, reg };
     renderNeighborhoodGrid();
 
+    const customNum = gridCustomNums[b.rawPin] || gridCustomNums[b.id] || '';
+    const displayNum = customNum || String(b.streetNum);
+
     const sheet = $('gridHouseSheet');
-    $('gridSheetNum').textContent = `#${b.streetNum} (${b.streetSide})`;
-    $('gridSheetTitle').textContent = (reg && reg.house_name) || b.name || `House Block #${b.streetNum}`;
+    $('gridSheetNum').textContent = customNum ? `#${customNum} (custom)` : `#${displayNum} (${b.streetSide})`;
+    $('gridSheetTitle').textContent = (reg && reg.house_name) || b.name || `House #${displayNum}`;
+    $('gridSheetStreet').textContent = gridStreetName ? `🛣️ ${gridStreetName}` : '';
+    $('gridSheetStreet').classList.toggle('hidden', !gridStreetName);
+    $('gridCustomNumInput').value = displayNum;
+    $('btnGridDeleteBlock').classList.toggle('hidden', !b.isManual);
     $('gridSheetPlus').textContent = `Plus Code: ${b.plusDisplay || b.plusCode}`;
     $('gridSheetPin').textContent = `India Post DIGIPIN: ${b.digiPin}`;
     $('gridSheetArea').textContent = `Roof size: ~${b.areaSqM} m² (~${b.areaSqFt.toLocaleString()} sq ft)` +
@@ -1852,7 +1896,8 @@
         return {
           type: 'Feature',
           properties: {
-            street_number: b.streetNum,
+            street_name: gridStreetName || '',
+            street_number: gridCustomNums[b.rawPin] || gridCustomNums[b.id] || String(b.streetNum),
             side: b.streetSide,
             house_name: (reg && reg.house_name) || b.name || '',
             digipin: b.digiPin,
@@ -2582,8 +2627,84 @@
       btn.style.background = gridAddMode ? 'var(--teal)' : '';
       btn.style.color = gridAddMode ? '#fff' : '';
       btn.textContent = gridAddMode ? '✓ Tapping Roofs' : '+ Roof';
+      $('gridTapHintBar').classList.toggle('hidden', !gridAddMode);
       if (gridMap) gridMap.getContainer().style.cursor = gridAddMode ? 'crosshair' : '';
-      if (gridAddMode) showToast('Tap any house on the map to add a numbered blue block!');
+      if (gridAddMode) showToast('Tap each house once to place a blue block (duplicates are blocked!).');
+    });
+    $('btnGridDoneTapping').addEventListener('click', () => {
+      gridAddMode = false;
+      const btn = $('btnGridAddMode');
+      btn.classList.remove('active');
+      btn.style.background = '';
+      btn.style.color = '';
+      btn.textContent = '+ Roof';
+      $('gridTapHintBar').classList.add('hidden');
+      if (gridMap) gridMap.getContainer().style.cursor = '';
+    });
+    $('btnGridUndo').addEventListener('click', () => {
+      if (!gridCustomBlocks.length) {
+        showToast('Nothing to undo — no manual roof blocks added.');
+        return;
+      }
+      const removed = gridCustomBlocks.pop();
+      saveCustomGridBlocks(gridCustomBlocks);
+      gridBuildings = gridBuildings.filter((b) => b.id !== removed.id);
+      if (gridSelectedId === removed.id) {
+        gridSelectedId = null;
+        $('gridHouseSheet').classList.add('hidden');
+      }
+      renderNeighborhoodGrid();
+      const status = $('gridStatusText');
+      if (status) status.textContent = `Undid last roof. ${gridBuildings.length} blocks remaining.`;
+      showToast('↩ Undid last roof block');
+    });
+    $('btnGridClearManual').addEventListener('click', () => {
+      if (!gridCustomBlocks.length) {
+        showToast('No manual roof blocks to clear.');
+        return;
+      }
+      if (!confirm(`Clear all ${gridCustomBlocks.length} manually added roof blocks?`)) return;
+      const manualIds = new Set(gridCustomBlocks.map((b) => b.id));
+      gridCustomBlocks = [];
+      saveCustomGridBlocks([]);
+      gridBuildings = gridBuildings.filter((b) => !manualIds.has(b.id) && !b.isManual);
+      gridSelectedId = null;
+      $('gridHouseSheet').classList.add('hidden');
+      renderNeighborhoodGrid();
+      showToast('Cleared all manual roof blocks.');
+    });
+    $('gridStreetNameInput').addEventListener('input', (e) => {
+      saveGridStreetName(e.target.value);
+      if (gridSelectedHouse) {
+        $('gridSheetStreet').textContent = gridStreetName ? `🛣️ ${gridStreetName}` : '';
+        $('gridSheetStreet').classList.toggle('hidden', !gridStreetName);
+      }
+    });
+    $('btnGridSaveCustomNum').addEventListener('click', () => {
+      if (!gridSelectedHouse) return;
+      const val = $('gridCustomNumInput').value.trim();
+      const { b, reg } = gridSelectedHouse;
+      if (!val) {
+        delete gridCustomNums[b.rawPin];
+        delete gridCustomNums[b.id];
+      } else {
+        gridCustomNums[b.rawPin] = val;
+        gridCustomNums[b.id] = val;
+      }
+      saveCustomGridNums(gridCustomNums);
+      openGridHouseSheet(b, reg);
+      showToast(val ? `House number set to #${val}!` : 'Reverted to automatic number.');
+    });
+    $('btnGridDeleteBlock').addEventListener('click', () => {
+      if (!gridSelectedHouse || !gridSelectedHouse.b.isManual) return;
+      const id = gridSelectedHouse.b.id;
+      gridCustomBlocks = gridCustomBlocks.filter((x) => x.id !== id);
+      saveCustomGridBlocks(gridCustomBlocks);
+      gridBuildings = gridBuildings.filter((x) => x.id !== id);
+      gridSelectedId = null;
+      $('gridHouseSheet').classList.add('hidden');
+      renderNeighborhoodGrid();
+      showToast('Removed house block.');
     });
     document.querySelectorAll('[data-grid-base]').forEach((btn) => {
       btn.addEventListener('click', () => switchGridBaseLayer(btn.dataset.gridBase));
@@ -2634,7 +2755,12 @@
       } else {
         state.isLockedExisting = false;
         state.editingId = null;
-        state.doorNo = `#${b.streetNum}`;
+        const customNum = gridCustomNums[b.rawPin] || gridCustomNums[b.id] || String(b.streetNum);
+        state.doorNo = `#${customNum}`;
+        if (gridStreetName) {
+          state.street = gridStreetName;
+          state.userEditedStreet = true;
+        }
         state.houseName = b.name || '';
         updatePickedLocation(b.center[0], b.center[1], { pan: true, zoom: 18, reverseGeocode: true });
       }
