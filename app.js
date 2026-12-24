@@ -79,7 +79,7 @@
   let gridCustomBlocks = [];
   let gridCustomNums = {}; // { rawDigiPinOrId: "14A" }
   let gridStreetName = '';
-  let gridLabelMode = 'number'; // 'number' | 'digipin' | 'name'
+  let gridLabelMode = 'seq'; // 'seq' (1,2,3...) | 'number' (PCA even/odd) | 'digipin' | 'name'
   let gridAddMode = false;
   let gridSelectedId = null;
   let gridSelectedHouse = null;
@@ -1714,42 +1714,72 @@
   }
 
   /**
-   * Automatic US/European-style sequential Even/Odd numbering along the
-   * dominant orientation of the visible neighborhood street!
+   * Smart road-aware numbering engine:
+   * - In `seq` mode (default): Strictly ordered 1, 2, 3, 4, 5… along the real
+   *   street line (never jumps around!).
+   * - In `number` (Even/Odd) mode: Uses true 2D PCA to find the ACTUAL angle
+   *   of diagonal roads (like Madakkara - Cheeral Rd), splitting houses into
+   *   left side (Even: 2, 4, 6…) and right side (Odd: 1, 3, 5…). If all houses
+   *   lie on ONE single side of the road (< 14m perpendicular spread), keeps
+   *   them cleanly sequential instead of breaking them in half!
    */
   function assignSequentialStreetNumbers(buildings, baseStart) {
     if (!buildings.length) return [];
-    const start = Math.max(0, Math.floor(Number(baseStart) || 100));
-    const evenBase = start % 2 === 0 ? start : start + 1;
-    const oddBase = start % 2 === 1 ? start : start + 1;
+    const start = Math.max(0, Math.floor(Number(baseStart) || 1));
 
-    // Mean center & bounding spread to pick dominant road axis (E-W vs N-S)
-    const lats = buildings.map((b) => b.center[0]);
-    const lons = buildings.map((b) => b.center[1]);
-    const latSpan = (Math.max(...lats) - Math.min(...lats)) * 111320;
-    const lonSpan = (Math.max(...lons) - Math.min(...lons)) * 111320 * Math.cos((lats[0] * Math.PI) / 180);
-    const meanLat = lats.reduce((a, b) => a + b, 0) / lats.length;
-    const meanLon = lons.reduce((a, b) => a + b, 0) / lons.length;
+    // Convert centroids to local meters (x = east, y = north)
+    const meanLat = buildings.reduce((s, b) => s + b.center[0], 0) / buildings.length;
+    const meanLon = buildings.reduce((s, b) => s + b.center[1], 0) / buildings.length;
+    const mLat = 111320;
+    const mLon = 111320 * Math.cos((meanLat * Math.PI) / 180);
 
-    const alongEW = lonSpan >= latSpan;
-    const sideA = []; // even side (north / west)
-    const sideB = []; // odd side (south / east)
+    const pts = buildings.map((b) => ({
+      b,
+      x: (b.center[1] - meanLon) * mLon,
+      y: (b.center[0] - meanLat) * mLat
+    }));
 
-    buildings.forEach((b) => {
-      const cLat = b.center[0], cLon = b.center[1];
-      if (alongEW) {
-        (cLat >= meanLat ? sideA : sideB).push(b);
-      } else {
-        (cLon <= meanLon ? sideA : sideB).push(b);
-      }
+    // 2D covariance matrix -> true principal street direction vector (ux, uy)
+    let cxx = 0, cxy = 0, cyy = 0;
+    pts.forEach((p) => { cxx += p.x * p.x; cxy += p.x * p.y; cyy += p.y * p.y; });
+    const theta = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+    let ux = Math.cos(theta);
+    let uy = Math.sin(theta);
+
+    // Keep direction consistent (generally pointing left->right / south->north)
+    if (ux < -0.01 || (Math.abs(ux) <= 0.01 && uy < 0)) {
+      ux = -ux;
+      uy = -uy;
+    }
+
+    // Perpendicular unit vector (vx, vy) pointing to the left side of the road
+    const vx = -uy;
+    const vy = ux;
+
+    pts.forEach((p) => {
+      p.along = p.x * ux + p.y * uy; // position along the street
+      p.across = p.x * vx + p.y * vy; // distance left (+) / right (-) of road centerline
     });
 
-    // Sort sequentially down the street
-    sideA.sort((a, b) => alongEW ? (a.center[1] - b.center[1]) : (a.center[0] - b.center[0]));
-    sideB.sort((a, b) => alongEW ? (a.center[1] - b.center[1]) : (a.center[0] - b.center[0]));
+    const acrossVals = pts.map((p) => p.across);
+    const perpSpread = acrossVals.length > 1 ? Math.max(...acrossVals) - Math.min(...acrossVals) : 0;
 
-    sideA.forEach((b, i) => { b.streetNum = evenBase + i * 2; b.streetSide = 'even'; });
-    sideB.forEach((b, i) => { b.streetNum = oddBase + i * 2; b.streetSide = 'odd'; });
+    if (gridLabelMode === 'seq' || perpSpread < 14) {
+      // Strictly clean ordered sequence along the street line: start, start+1, start+2...
+      const ordered = pts.slice().sort((a, b) => a.along - b.along);
+      ordered.forEach((p, idx) => {
+        p.b.streetNum = start + idx;
+        p.b.streetSide = 'row';
+      });
+    } else {
+      // Real two-sided street: Left side = Even, Right side = Odd (sorted along road!)
+      const evenBase = start % 2 === 0 ? start : start + 1;
+      const oddBase = start % 2 === 1 ? start : start + 1;
+      const leftSide = pts.filter((p) => p.across >= 0).sort((a, b) => a.along - b.along);
+      const rightSide = pts.filter((p) => p.across < 0).sort((a, b) => a.along - b.along);
+      leftSide.forEach((p, i) => { p.b.streetNum = evenBase + i * 2; p.b.streetSide = 'even'; });
+      rightSide.forEach((p, i) => { p.b.streetNum = oddBase + i * 2; p.b.streetSide = 'odd'; });
+    }
 
     // Attach official DIGIPIN + Plus Code to every house block
     return buildings.map((b) => {
@@ -1866,7 +1896,8 @@
     const displayNum = customNum || String(b.streetNum);
 
     const sheet = $('gridHouseSheet');
-    $('gridSheetNum').textContent = customNum ? `#${customNum} (custom)` : `#${displayNum} (${b.streetSide})`;
+    const sideLabel = b.streetSide === 'row' ? '' : ` (${b.streetSide})`;
+    $('gridSheetNum').textContent = customNum ? `#${customNum} (custom)` : `#${displayNum}${sideLabel}`;
     $('gridSheetTitle').textContent = (reg && reg.house_name) || b.name || `House #${displayNum}`;
     $('gridSheetStreet').textContent = gridStreetName ? `🛣️ ${gridStreetName}` : '';
     $('gridSheetStreet').classList.toggle('hidden', !gridStreetName);
